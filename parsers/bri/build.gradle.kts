@@ -5,7 +5,7 @@ plugins {
 finbox {
     name = "Bank BRI"
     provider = "bri"
-    versionCode = 9
+    versionCode = 10
 }
 
 dependencies {
