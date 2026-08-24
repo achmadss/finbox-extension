@@ -6,7 +6,7 @@ import dev.achmad.finbox.parser.EmailQuery
 import dev.achmad.finbox.parser.ParsedTransaction
 import dev.achmad.finbox.parser.Parser
 import dev.achmad.finbox.parser.TransactionDirection
-import dev.achmad.finbox.parser.TransactionType
+import dev.achmad.finbox.parser.TransactionMethod
 import dev.achmad.finbox.lib.Receipt
 
 /**
@@ -31,7 +31,7 @@ import dev.achmad.finbox.lib.Receipt
 @Parser
 class MandiriParser : EmailParser {
 
-    override fun types() = listOf(PAYMENT, TOP_UP, SBN, TRANSFER, INCOMING, OTHER)
+    override fun methods() = listOf(PAYMENT, TOP_UP, SBN, TRANSFER, TRANSFER_IN, OTHER)
 
     override fun emailQuery() = EmailQuery.from("noreply.livin@bankmandiri.co.id")
 
@@ -51,7 +51,7 @@ class MandiriParser : EmailParser {
                 // Stated as two rows, a day and a clock, hence splitDate.
                 date = receipt.splitDate() ?: email.date,
                 // The subject always names it: "Pembayaran Berhasil!".
-                type = typeOf(email.subject),
+                method = methodOf(email.subject),
                 merchant = receipt.field(*MERCHANT),
                 description = email.subject.trim().ifBlank { null },
                 reference = receipt.field(*REFERENCE),
@@ -60,16 +60,16 @@ class MandiriParser : EmailParser {
     }
 
     /**
-     * Which type a receipt is, from the subject — the body never names it.
+     * Which method a receipt is, from the subject — the body never names it.
      *
-     * No QRIS type is declared: a QRIS payment arrives under the same
+     * No QRIS method is declared: a QRIS payment arrives under the same
      * "Pembayaran Berhasil!" as any other, and a switch that cannot be honoured
      * is worse than no switch.
      */
-    private fun typeOf(vararg text: String): TransactionType {
+    private fun methodOf(vararg text: String): TransactionMethod {
         val joined = text.joinToString(" ").lowercase()
         return when {
-            INCOMING_WORDS.containsMatchIn(joined) -> INCOMING
+            INCOMING_WORDS.containsMatchIn(joined) -> TRANSFER_IN
             "sbn" in joined || "investasi" in joined -> SBN
             "top-up" in joined || "top up" in joined -> TOP_UP
             "transfer" in joined || "pemindahan" in joined -> TRANSFER
@@ -79,12 +79,12 @@ class MandiriParser : EmailParser {
     }
 
     private companion object {
-        val PAYMENT = TransactionType("PAYMENT", "Payment", TransactionDirection.OUTGOING)
-        val TOP_UP = TransactionType("TOP_UP", "E-Money Top Up", TransactionDirection.OUTGOING)
-        val SBN = TransactionType("SBN", "Government Bond Order", TransactionDirection.OUTGOING)
-        val TRANSFER = TransactionType("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
-        val INCOMING = TransactionType("INCOMING", "Incoming Transfer", TransactionDirection.INCOMING)
-        val OTHER = TransactionType("OTHER", "Other", TransactionDirection.OUTGOING)
+        val PAYMENT = TransactionMethod("PAYMENT", "Payment", TransactionDirection.OUTGOING)
+        val TOP_UP = TransactionMethod("TOP_UP", "E-Money Top Up", TransactionDirection.OUTGOING)
+        val SBN = TransactionMethod("SBN", "Government Bond Order", TransactionDirection.OUTGOING)
+        val TRANSFER = TransactionMethod("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
+        val TRANSFER_IN = TransactionMethod("TRANSFER_IN", "Incoming Transfer", TransactionDirection.INCOMING)
+        val OTHER = TransactionMethod("OTHER", "Other", TransactionDirection.OUTGOING)
 
         // Word start only, or "Termasuk" reads as money arriving.
         val INCOMING_WORDS = Regex("\\b(masuk|diterima|kredit|refund)", RegexOption.IGNORE_CASE)

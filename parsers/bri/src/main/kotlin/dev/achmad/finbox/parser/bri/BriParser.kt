@@ -6,7 +6,7 @@ import dev.achmad.finbox.parser.EmailQuery
 import dev.achmad.finbox.parser.ParsedTransaction
 import dev.achmad.finbox.parser.Parser
 import dev.achmad.finbox.parser.TransactionDirection
-import dev.achmad.finbox.parser.TransactionType
+import dev.achmad.finbox.parser.TransactionMethod
 import dev.achmad.finbox.lib.Receipt
 
 /**
@@ -22,14 +22,14 @@ import dev.achmad.finbox.lib.Receipt
  * Biaya Admin Rp0
  * ```
  * Every field is read by its label: QRIS, transfer and BRIZZI receipts share no
- * common template, and BRI adds types without warning.
+ * common template, and BRI adds methods without warning.
  */
 @Parser
 class BriParser : EmailParser {
 
-    override fun types() = listOf(QRIS, BIFAST, TRANSFER, BRIZZI, INCOMING, OTHER)
+    override fun methods() = listOf(QRIS, BIFAST, TRANSFER, BRIZZI, TRANSFER_IN, OTHER)
 
-    // One address for every notification; the type is in the subject and body.
+    // One address for every notification; the method is in the subject and body.
     override fun emailQuery() = EmailQuery.from("BankBRI@bri.co.id")
 
     override suspend fun parse(email: Email): List<ParsedTransaction> {
@@ -55,7 +55,7 @@ class BriParser : EmailParser {
                 // The body's timestamp is when BRI booked it; the mail's own
                 // arrival is close but not the same, so it is only the fallback.
                 date = receipt.date(*DATE) ?: email.date,
-                type = typeOf(stated, email.subject),
+                method = methodOf(stated, email.subject),
                 merchant = receipt.field(*MERCHANT),
                 description = stated.ifBlank { email.subject.trim() }.ifBlank { null },
                 reference = reference,
@@ -64,17 +64,17 @@ class BriParser : EmailParser {
     }
 
     /**
-     * Which type a receipt is, from what BRI called it.
+     * Which method a receipt is, from what BRI called it.
      *
      * Order is the whole trick: "Transfer BI-FAST" contains "transfer", so the
      * narrower wording is tested first, and BRIZZI before either since a top up
      * is worded as a purchase. Anything unrecognised lands in [OTHER] — a
      * visible, switchable row beats one booked as a transfer it wasn't.
      */
-    private fun typeOf(vararg text: String): TransactionType {
+    private fun methodOf(vararg text: String): TransactionMethod {
         val joined = text.joinToString(" ").lowercase()
         return when {
-            INCOMING_WORDS.containsMatchIn(joined) -> INCOMING
+            INCOMING_WORDS.containsMatchIn(joined) -> TRANSFER_IN
             "brizzi" in joined -> BRIZZI
             "qris" in joined -> QRIS
             "bi-fast" in joined || "bifast" in joined -> BIFAST
@@ -84,12 +84,12 @@ class BriParser : EmailParser {
     }
 
     private companion object {
-        val QRIS = TransactionType("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
-        val BIFAST = TransactionType("TRANSFER_BI_FAST", "BI-Fast Transfer", TransactionDirection.OUTGOING)
-        val TRANSFER = TransactionType("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
-        val BRIZZI = TransactionType("BRIZZI", "BRIZZI Top Up", TransactionDirection.OUTGOING)
-        val INCOMING = TransactionType("INCOMING", "Incoming Transfer", TransactionDirection.INCOMING)
-        val OTHER = TransactionType("OTHER", "Other", TransactionDirection.OUTGOING)
+        val QRIS = TransactionMethod("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
+        val BIFAST = TransactionMethod("TRANSFER_BI_FAST", "BI-Fast Transfer", TransactionDirection.OUTGOING)
+        val TRANSFER = TransactionMethod("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
+        val BRIZZI = TransactionMethod("BRIZZI", "BRIZZI Top Up", TransactionDirection.OUTGOING)
+        val TRANSFER_IN = TransactionMethod("TRANSFER_IN", "Incoming Transfer", TransactionDirection.INCOMING)
+        val OTHER = TransactionMethod("OTHER", "Other", TransactionDirection.OUTGOING)
 
         // Word start only, or "Biaya Termasuk PPN" reads as money arriving. No
         // trailing boundary, so "dikreditkan" still counts.

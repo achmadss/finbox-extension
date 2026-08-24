@@ -63,18 +63,18 @@ class BniParserTest {
         // Rp20.000.000 sent, Rp2.500 admin: the total is what left the account.
         assertEquals(20_002_500L, parsed.amount)
         assertEquals("IDR", parsed.currency)
-        assertEquals("TRANSFER", parsed.type?.key)
+        assertEquals("TRANSFER", parsed.method?.key)
         assertEquals("NAMA PENERIMA", parsed.merchant)
         assertEquals(wib(2026, 8, 3, 6, 23, 30), parsed.date)
         assertEquals("20260803062319859497", parsed.reference)
     }
 
     @Test
-    fun `a QRIS payment names the merchant and the type`() {
+    fun `a QRIS payment names the merchant and the method`() {
         val parsed = runBlocking { parser.parse(email(fixture("qris"))) }.single()
 
         assertEquals(23_500L, parsed.amount)
-        assertEquals("QRIS", parsed.type?.key)
+        assertEquals("QRIS", parsed.method?.key)
         assertEquals("QRIS INDOMARET", parsed.merchant)
         assertEquals("QRIS", parsed.description)
         assertEquals(wib(2026, 8, 11, 20, 43, 33), parsed.date)
@@ -88,7 +88,7 @@ class BniParserTest {
         }.single()
 
         assertEquals(500_000L, parsed.amount)
-        assertEquals("TOP_UP", parsed.type?.key)
+        assertEquals("TOP_UP", parsed.method?.key)
         // The card being topped up is not a payee.
         assertNull(parsed.merchant)
         assertEquals(wib(2026, 8, 5, 10, 53, 18), parsed.date)
@@ -112,14 +112,14 @@ class BniParserTest {
     }
 
     @Test
-    fun `every type a receipt parses to is one this parser declares`() {
-        val declared = parser.types().map { it.key }.toSet()
+    fun `every method a receipt parses to is one this parser declares`() {
+        val declared = parser.methods().map { it.key }.toSet()
         val parsed = runBlocking {
             FIXTURES.flatMap { parser.parse(email(fixture(it.first), subject = it.second)) }
         }
 
         assertEquals(FIXTURES.size, parsed.size)
-        parsed.forEach { assertTrue("undeclared type ${it.type?.key}", it.type?.key in declared) }
+        parsed.forEach { assertTrue("undeclared method ${it.method?.key}", it.method?.key in declared) }
     }
 
     private companion object {

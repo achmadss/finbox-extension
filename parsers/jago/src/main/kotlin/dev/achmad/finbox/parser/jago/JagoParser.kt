@@ -6,7 +6,7 @@ import dev.achmad.finbox.parser.EmailQuery
 import dev.achmad.finbox.parser.ParsedTransaction
 import dev.achmad.finbox.parser.Parser
 import dev.achmad.finbox.parser.TransactionDirection
-import dev.achmad.finbox.parser.TransactionType
+import dev.achmad.finbox.parser.TransactionMethod
 import dev.achmad.finbox.lib.Receipt
 
 /**
@@ -33,7 +33,7 @@ import dev.achmad.finbox.lib.Receipt
 @Parser
 class JagoParser : EmailParser {
 
-    override fun types() = listOf(PAYMENT, TRANSFER, PARTNER, DEBIT_CARD, INCOMING, OTHER)
+    override fun methods() = listOf(PAYMENT, TRANSFER, PARTNER, DEBIT_CARD, TRANSFER_IN, OTHER)
 
     override fun emailQuery() = EmailQuery.from("noreply@jago.com")
 
@@ -51,7 +51,7 @@ class JagoParser : EmailParser {
                 // has none, so the mail's own arrival has to stand in.
                 date = receipt.date(*DATE).takeIf { summarised } ?: email.date,
                 // The subject names it: "made a payment to", "made a transfer".
-                type = typeOf(email.subject),
+                method = methodOf(email.subject),
                 merchant = receipt.field(*MERCHANT)?.takeIf { summarised },
                 description = email.subject.trim().ifBlank { null },
                 reference = null,
@@ -77,16 +77,16 @@ class JagoParser : EmailParser {
         lines.any { it.startsWith(SUMMARY, ignoreCase = true) }
 
     /**
-     * Which type a transaction is, from the subject — the body never names it.
+     * Which method a transaction used, from the subject — the body never names it.
      *
      * A partner transaction ("via GoPay") is checked before a payment: Jago
      * words some of them as payments too, and the partner is the more specific
      * fact.
      */
-    private fun typeOf(vararg text: String): TransactionType {
+    private fun methodOf(vararg text: String): TransactionMethod {
         val joined = text.joinToString(" ").lowercase()
         return when {
-            INCOMING_WORDS.containsMatchIn(joined) -> INCOMING
+            INCOMING_WORDS.containsMatchIn(joined) -> TRANSFER_IN
             DEBIT_CARD_LINE in joined -> DEBIT_CARD
             " via " in joined || "partner" in joined -> PARTNER
             "transfer" in joined -> TRANSFER
@@ -96,12 +96,12 @@ class JagoParser : EmailParser {
     }
 
     private companion object {
-        val PAYMENT = TransactionType("PAYMENT", "Payment", TransactionDirection.OUTGOING)
-        val TRANSFER = TransactionType("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
-        val PARTNER = TransactionType("PARTNER", "Partner Transaction", TransactionDirection.OUTGOING)
-        val DEBIT_CARD = TransactionType("DEBIT_CARD", "Debit Card Purchase", TransactionDirection.OUTGOING)
-        val INCOMING = TransactionType("INCOMING", "Incoming Transfer", TransactionDirection.INCOMING)
-        val OTHER = TransactionType("OTHER", "Other", TransactionDirection.OUTGOING)
+        val PAYMENT = TransactionMethod("PAYMENT", "Payment", TransactionDirection.OUTGOING)
+        val TRANSFER = TransactionMethod("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
+        val PARTNER = TransactionMethod("PARTNER", "Partner Transaction", TransactionDirection.OUTGOING)
+        val DEBIT_CARD = TransactionMethod("DEBIT_CARD", "Debit Card Purchase", TransactionDirection.OUTGOING)
+        val TRANSFER_IN = TransactionMethod("TRANSFER_IN", "Incoming Transfer", TransactionDirection.INCOMING)
+        val OTHER = TransactionMethod("OTHER", "Other", TransactionDirection.OUTGOING)
 
         // Jago writes to its customers in English. Word start only, so a word
         // merely ending in one of these cannot flip the direction.

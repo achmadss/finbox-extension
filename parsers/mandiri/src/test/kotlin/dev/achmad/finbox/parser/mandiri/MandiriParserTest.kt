@@ -61,7 +61,7 @@ class MandiriParserTest {
         // "Nominal Transaksi Rp 41.000,00" — a ledger in rupiah has no cents.
         assertEquals(41_000L, parsed.amount)
         assertEquals("IDR", parsed.currency)
-        assertEquals("PAYMENT", parsed.type?.key)
+        assertEquals("PAYMENT", parsed.method?.key)
         assertEquals("APOTEK KAWI JAYA BSD", parsed.merchant)
         assertEquals(wib(2026, 7, 27, 15, 22, 45), parsed.date)
         // The QRIS reference on the line below must not win.
@@ -75,7 +75,7 @@ class MandiriParserTest {
         }.single()
 
         assertEquals(200_000L, parsed.amount)
-        assertEquals("TOP_UP", parsed.type?.key)
+        assertEquals("TOP_UP", parsed.method?.key)
         assertEquals("e-money", parsed.merchant)
         assertEquals(wib(2026, 7, 28, 7, 57, 27), parsed.date)
         assertEquals("702607280757221223", parsed.reference)
@@ -91,7 +91,7 @@ class MandiriParserTest {
         }.single()
 
         assertEquals(100_000_000L, parsed.amount)
-        assertEquals("SBN", parsed.type?.key)
+        assertEquals("SBN", parsed.method?.key)
         assertEquals(arrived, parsed.date)
         assertNull(parsed.merchant)
         assertNull(parsed.reference)
@@ -114,14 +114,14 @@ class MandiriParserTest {
     }
 
     @Test
-    fun `every type a receipt parses to is one this parser declares`() {
-        val declared = parser.types().map { it.key }.toSet()
+    fun `every method a receipt parses to is one this parser declares`() {
+        val declared = parser.methods().map { it.key }.toSet()
         val parsed = runBlocking {
             FIXTURES.flatMap { parser.parse(email(fixture(it.first), subject = it.second)) }
         }
 
         assertEquals(FIXTURES.size, parsed.size)
-        parsed.forEach { assertTrue("undeclared type ${it.type?.key}", it.type?.key in declared) }
+        parsed.forEach { assertTrue("undeclared method ${it.method?.key}", it.method?.key in declared) }
     }
 
     private companion object {

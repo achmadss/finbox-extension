@@ -6,7 +6,7 @@ import dev.achmad.finbox.parser.EmailQuery
 import dev.achmad.finbox.parser.ParsedTransaction
 import dev.achmad.finbox.parser.Parser
 import dev.achmad.finbox.parser.TransactionDirection
-import dev.achmad.finbox.parser.TransactionType
+import dev.achmad.finbox.parser.TransactionMethod
 import dev.achmad.finbox.lib.Receipt
 
 /**
@@ -34,9 +34,9 @@ import dev.achmad.finbox.lib.Receipt
 @Parser
 class BniParser : EmailParser {
 
-    override fun types() = listOf(QRIS, TOP_UP, TRANSFER, INCOMING, OTHER)
+    override fun methods() = listOf(QRIS, TOP_UP, TRANSFER, TRANSFER_IN, OTHER)
 
-    // One address for everything; the subject names the type
+    // One address for everything; the subject names the method
     // ("Transfer berhasil!", "Top-up berhasil!").
     override fun emailQuery() = EmailQuery.from("wondr@bni.co.id")
 
@@ -57,7 +57,7 @@ class BniParser : EmailParser {
                 currency = "IDR",
                 // Stated as two rows, a day and a clock, hence splitDate.
                 date = receipt.splitDate() ?: email.date,
-                type = typeOf(stated, email.subject),
+                method = methodOf(stated, email.subject),
                 // Absent on a top up, which names the topped-up card instead.
                 // A transfer puts the recipient's alias in the same cell, so an
                 // unnamed one leaves a dash hanging off the end of the name.
@@ -69,16 +69,16 @@ class BniParser : EmailParser {
     }
 
     /**
-     * Which type a receipt is, from "Jenis transaksi" and the subject.
+     * Which method a receipt is, from "Jenis transaksi" and the subject.
      *
      * Only QRIS states itself in the body; a top up and a transfer are named by
      * the subject alone, which is why both are passed in. Anything unrecognised
-     * lands in [OTHER] — wondr adds types without warning.
+     * lands in [OTHER] — wondr adds methods without warning.
      */
-    private fun typeOf(vararg text: String): TransactionType {
+    private fun methodOf(vararg text: String): TransactionMethod {
         val joined = text.joinToString(" ").lowercase()
         return when {
-            INCOMING_WORDS.containsMatchIn(joined) -> INCOMING
+            INCOMING_WORDS.containsMatchIn(joined) -> TRANSFER_IN
             "qris" in joined -> QRIS
             "top-up" in joined || "top up" in joined -> TOP_UP
             "transfer" in joined -> TRANSFER
@@ -87,11 +87,11 @@ class BniParser : EmailParser {
     }
 
     private companion object {
-        val QRIS = TransactionType("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
-        val TOP_UP = TransactionType("TOP_UP", "Top Up", TransactionDirection.OUTGOING)
-        val TRANSFER = TransactionType("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
-        val INCOMING = TransactionType("INCOMING", "Incoming Transfer", TransactionDirection.INCOMING)
-        val OTHER = TransactionType("OTHER", "Other", TransactionDirection.OUTGOING)
+        val QRIS = TransactionMethod("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
+        val TOP_UP = TransactionMethod("TOP_UP", "Top Up", TransactionDirection.OUTGOING)
+        val TRANSFER = TransactionMethod("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
+        val TRANSFER_IN = TransactionMethod("TRANSFER_IN", "Incoming Transfer", TransactionDirection.INCOMING)
+        val OTHER = TransactionMethod("OTHER", "Other", TransactionDirection.OUTGOING)
 
         // Word start only, or "Termasuk" reads as money arriving.
         val INCOMING_WORDS = Regex("\\b(masuk|diterima|kredit|refund)", RegexOption.IGNORE_CASE)

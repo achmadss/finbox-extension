@@ -60,7 +60,7 @@ class BriParserTest {
 
         assertEquals(13_000L, parsed.amount)
         assertEquals("IDR", parsed.currency)
-        assertEquals("QRIS", parsed.type?.key)
+        assertEquals("QRIS", parsed.method?.key)
         assertEquals("Warkop Maharani", parsed.merchant)
         assertEquals("192779074268", parsed.reference)
         assertEquals(millis(2026, 8, 11, 10, 30, 27), parsed.date)
@@ -75,7 +75,7 @@ class BriParserTest {
         }.single()
 
         assertEquals(30_000L, parsed.amount)
-        assertEquals("TRANSFER", parsed.type?.key)
+        assertEquals("TRANSFER", parsed.method?.key)
         assertEquals("NAMA PENERIMA", parsed.merchant)
         assertEquals("193865864645", parsed.reference)
         assertEquals(millis(2026, 8, 13, 9, 16, 10), parsed.date)
@@ -91,7 +91,7 @@ class BriParserTest {
 
         // Nominal Rp1.000.000 plus Biaya Admin Rp2.500, which is the stated Total.
         assertEquals(1_002_500L, parsed.amount)
-        assertEquals("TRANSFER_BI_FAST", parsed.type?.key)
+        assertEquals("TRANSFER_BI_FAST", parsed.method?.key)
         assertEquals("NAMA PENERIMA", parsed.merchant)
         assertEquals("180715421169", parsed.reference)
         assertEquals(millis(2026, 7, 21, 16, 40, 32), parsed.date)
@@ -104,7 +104,7 @@ class BriParserTest {
         }.single()
 
         assertEquals(50_000L, parsed.amount)
-        assertEquals("BRIZZI", parsed.type?.key)
+        assertEquals("BRIZZI", parsed.method?.key)
         assertEquals("192685482301", parsed.reference)
         // No seconds in the header, so the minute is as precise as it gets.
         assertEquals(millis(2026, 8, 11, 7, 16, 0), parsed.date)
@@ -160,14 +160,14 @@ class BriParserTest {
     }
 
     @Test
-    fun `every type a receipt parses to is one this parser declares`() {
-        val declared = parser.types().map { it.key }.toSet()
+    fun `every method a receipt parses to is one this parser declares`() {
+        val declared = parser.methods().map { it.key }.toSet()
         val parsed = runBlocking {
             FIXTURES.flatMap { parser.parse(email(fixture(it.first), subject = it.second)) }
         }
 
         assertEquals(FIXTURES.size, parsed.size)
-        parsed.forEach { assertTrue("undeclared type ${it.type?.key}", it.type?.key in declared) }
+        parsed.forEach { assertTrue("undeclared method ${it.method?.key}", it.method?.key in declared) }
     }
 
     private companion object {

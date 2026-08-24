@@ -35,7 +35,7 @@ annotated with `@Parser`:
 @Parser
 class JagoParser : EmailParser {
 
-    override fun types() = listOf(PAYMENT, TRANSFER, OTHER)
+    override fun methods() = listOf(PAYMENT, TRANSFER, OTHER)
 
     override fun emailQuery() = EmailQuery.from("noreply@jago.com")
 
@@ -58,20 +58,20 @@ The app shows it in the parser list, and `tools/update-repo.py` copies the
 
 ### The three members
 
-`types()` is every type of transaction this parser can produce, in your own
+`methods()` is every way money moves that this parser can read, in your own
 vocabulary — `QRIS`, `TOP_UP`, `TRANSFER_BI_FAST`. The app knows only which way
-the money went, so each type says that; the app lists them on the parser's page
-with a switch each, and skips a transaction whose type the user switched off.
+the money went, so each method says that; the app lists them on the parser's page
+with a switch each, and skips a transaction whose method the user switched off.
 
 ```kotlin
-val QRIS = TransactionType("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
+val QRIS = TransactionMethod("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
 ```
 
 The `key` is stored with every transaction parsed under it and with the user's
 switch, so renaming one loses both — rename the display name instead. Always
-declare a catch-all (`OTHER`): banks add transaction types without warning, and
+declare a catch-all (`OTHER`): banks add transaction methods without warning, and
 a receipt you cannot classify should land somewhere visible rather than be
-guessed at. A type you return but never declared is a switch the user can never
+guessed at. A method you return but never declared is a switch the user can never
 reach, so test for that — every parser test here does.
 
 `emailQuery()` is what the app asks Gmail for. Narrow it to the sender the bank
@@ -90,7 +90,7 @@ an advert never does — a reference number, a summary table — and return empt
 again if the amount cannot be read. The app then offers the email to the next
 parser, so a wrong guess costs nothing but a wasted call.
 
-`amount`, `currency`, `date` and `type` are required: a transaction missing any
+`amount`, `currency`, `date` and `method` are required: a transaction missing any
 of them is not worth storing, so return nothing instead. The rest are optional
 because providers genuinely differ. When the receipt states no time of its own,
 pass `email.date`.
@@ -120,7 +120,7 @@ receipt.splitDate()                           // a day and a clock on two rows (
 receipt.statedAmount()                        // the first "Rp …" in prose
 ```
 
-Classifying is not in there, deliberately. Which *type* a receipt is, and which
+Classifying is not in there, deliberately. Which *method* a receipt describes, and which
 way the money went, both come from the bank's own wording, so both belong in
 your parser as a `when` over that wording. A shared lookup table would have to
 know every bank's phrasing, and would quietly mis-file the first one it didn't.
@@ -146,9 +146,9 @@ and still reports success.
 
 Test against real emails. Save one as `src/test/resources/<provider>/<case>.txt`,
 flattened the way the app hands it over — one line per table row — with names
-and account numbers redacted, and assert the parsed amount, date, type and
+and account numbers redacted, and assert the parsed amount, date, method and
 merchant. The fixtures are examples of real layouts, not a list of what the
-parser supports: what it supports is whatever `types()` declares. `BriParserTest`
+parser supports: what it supports is whatever `methods()` declares. `BriParserTest`
 and `JagoParserTest` are worth copying. Cover each distinct layout the bank
 sends, and one email that must *not* be claimed.
 
