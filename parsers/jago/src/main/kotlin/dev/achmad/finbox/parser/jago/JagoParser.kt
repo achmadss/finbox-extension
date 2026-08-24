@@ -53,7 +53,12 @@ class JagoParser : EmailParser {
                 // The subject names it: "made a payment to", "made a transfer".
                 method = methodOf(email.subject),
                 merchant = receipt.field(*MERCHANT)?.takeIf { summarised },
-                description = email.subject.trim().ifBlank { null },
+                // Jago's mail carries no note: a partner receipt states the
+                // partner, the amount and the date, and a debit card one states
+                // only an amount. The subject is boilerplate, and putting it
+                // here made a row with nothing in it look like a row with
+                // something in it.
+                description = null,
                 reference = null,
             ),
         )

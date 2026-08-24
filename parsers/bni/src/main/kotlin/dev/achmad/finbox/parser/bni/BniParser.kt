@@ -62,7 +62,11 @@ class BniParser : EmailParser {
                 // A transfer puts the recipient's alias in the same cell, so an
                 // unnamed one leaves a dash hanging off the end of the name.
                 merchant = receipt.field(*MERCHANT)?.trim(' ', '-')?.ifBlank { null },
-                description = stated.ifBlank { email.subject.trim() }.ifBlank { null },
+                // No note field is known in BNI's mail. The kind of transaction
+                // is already the method and the subject is the same on every one
+                // of them, so neither is a description of anything. Left null
+                // until a receipt turns up that actually carries one.
+                description = null,
                 reference = reference,
             ),
         )

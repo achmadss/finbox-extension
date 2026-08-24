@@ -76,7 +76,10 @@ class BniParserTest {
         assertEquals(23_500L, parsed.amount)
         assertEquals("QRIS", parsed.method?.key)
         assertEquals("QRIS INDOMARET", parsed.merchant)
-        assertEquals("QRIS", parsed.description)
+        // "Jenis transaksi" says QRIS, which is already the method. Repeating it
+        // as a description would claim the receipt says something about this
+        // transaction when it says the same thing about every QRIS payment.
+        assertNull(parsed.description)
         assertEquals(wib(2026, 8, 11, 20, 43, 33), parsed.date)
         assertEquals("202608110843260325", parsed.reference)
     }

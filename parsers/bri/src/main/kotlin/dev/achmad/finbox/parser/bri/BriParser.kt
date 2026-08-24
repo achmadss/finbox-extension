@@ -57,7 +57,7 @@ class BriParser : EmailParser {
                 date = receipt.date(*DATE) ?: email.date,
                 method = methodOf(stated, email.subject),
                 merchant = receipt.field(*MERCHANT),
-                description = stated.ifBlank { email.subject.trim() }.ifBlank { null },
+                description = receipt.note(),
                 reference = reference,
             ),
         )
@@ -83,6 +83,23 @@ class BriParser : EmailParser {
         }
     }
 
+    /**
+     * What the sender typed on the transfer, when they typed anything.
+     *
+     * Not the transaction kind and not the subject: both of those are the same
+     * on every receipt of a method, so neither describes anything. This is the
+     * one line here that differs transaction to transaction.
+     *
+     * BRImo leaves the label in with the value empty, so the receipt reader
+     * hands back the line after it — usually the next label. One of this
+     * receipt's own labels is not a note, and "-" is BRImo saying the box was
+     * left blank.
+     */
+    private fun Receipt.note(): String? = field(*NOTE)?.trim()?.takeIf { value ->
+        value != "-" && value.isNotEmpty() &&
+            LABELS.none { value.startsWith(it, ignoreCase = true) }
+    }
+
     private companion object {
         val QRIS = TransactionMethod("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
         val BIFAST = TransactionMethod("TRANSFER_BI_FAST", "BI-Fast Transfer", TransactionDirection.OUTGOING)
@@ -102,5 +119,11 @@ class BriParser : EmailParser {
         val DATE = arrayOf("Tanggal Transaksi", "Tanggal")
         val TYPE = arrayOf("Jenis Transaksi")
         val MERCHANT = arrayOf("Nama Merchant", "Nama Tujuan")
+        val NOTE = arrayOf("Catatan", "Berita")
+
+        /** Everything this parser reads, so a note can be told from a label. */
+        val LABELS = AMOUNT + FEE + TOTAL + REFERENCE + DATE + TYPE + MERCHANT + NOTE +
+            arrayOf("Sumber Dana", "Rekening Sumber Dana", "Nama Sumber Dana", "Bank Tujuan",
+                "Nomor Tujuan", "Alias Penerima", "Lokasi Merchant", "Nomor Kartu")
     }
 }

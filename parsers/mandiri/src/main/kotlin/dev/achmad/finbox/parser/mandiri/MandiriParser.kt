@@ -53,7 +53,10 @@ class MandiriParser : EmailParser {
                 // The subject always names it: "Pembayaran Berhasil!".
                 method = methodOf(email.subject),
                 merchant = receipt.field(*MERCHANT),
-                description = email.subject.trim().ifBlank { null },
+                // The subject is the same on every receipt of a kind, so it
+                // describes nothing. No note field is known in Mandiri's mail;
+                // left null until one turns up.
+                description = null,
                 reference = receipt.field(*REFERENCE),
             ),
         )
