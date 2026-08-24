@@ -1,6 +1,6 @@
-package dev.achmad.finbox.lib.receipt
+package dev.achmad.finbox.lib
 
-import dev.achmad.finbox.parser.EmailMessage
+import dev.achmad.finbox.parser.Email
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
@@ -167,19 +167,14 @@ class ReceiptTest {
     }
 
     @Test
-    fun `html wins over the text the app derived from it`() {
-        val email = EmailMessage(
-            id = 1L,
+    fun `an html body is flattened, not read as it arrived`() {
+        val email = Email(
             messageId = "<test@example.com>",
             threadId = "t1",
             subject = "",
             from = "bank@example.com",
-            to = "me@example.com",
             date = 0L,
-            // What a naive flattener upstream would have produced: the label and
-            // its value welded into one line.
-            bodyText = "Amount Rp 2.000 Tip Amount Rp 0",
-            bodyHtml = "<table><tr><td>Amount</td><td>Rp 2.000</td></tr></table>",
+            body = "<table><tr><td>Amount</td><td>Rp 2.000</td></tr></table>",
         )
 
         assertEquals(2_000L, Receipt.of(email).amount("Amount"))
@@ -187,32 +182,15 @@ class ReceiptTest {
 
     @Test
     fun `a plain text email is still read as it arrived`() {
-        val email = EmailMessage(
-            id = 1L,
+        val email = Email(
             messageId = "<test@example.com>",
             threadId = "t1",
             subject = "",
             from = "bank@example.com",
-            to = "me@example.com",
             date = 0L,
-            bodyText = "Nominal Rp13.000",
-            bodyHtml = "",
+            body = "Nominal Rp13.000",
         )
 
         assertEquals(13_000L, Receipt.of(email).amount("Nominal"))
-    }
-
-    @Test
-    fun `money coming in is recognised, and nothing else is mistaken for it`() {
-        assertTrue(isIncome("Dana masuk"))
-        assertTrue(isIncome("Transfer diterima"))
-        assertTrue(isIncome("You have received a payment"))
-        assertTrue(isIncome("Cashback Rp50.000"))
-
-        assertFalse(isIncome("QRIS Bayar", "Pembelian QRIS Berhasil"))
-        assertFalse(isIncome("You have made a payment to BEl Shop"))
-        assertFalse(isIncome("Pemindahan Dana Sesama Rekening BRI"))
-        // "Termasuk" holds "masuk" but is not money coming in.
-        assertFalse(isIncome("Biaya Termasuk PPN"))
     }
 }

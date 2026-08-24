@@ -1,6 +1,6 @@
-package dev.achmad.finbox.lib.receipt
+package dev.achmad.finbox.lib
 
-import dev.achmad.finbox.parser.EmailMessage
+import dev.achmad.finbox.parser.Email
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -10,8 +10,8 @@ import org.jsoup.Jsoup
  * A bank receipt, flattened to one line per row.
  *
  * Every bank lays its receipt out differently, but they all state fields as a
- * label and a value — either on one line ("Nominal Rp13.000", BRI) or on two
- * ("Amount" / "Rp 2.000", Jago). That, the money format and the date format are
+ * label and a value — either on one line ("Nominal Rp13.000") or on two
+ * ("Amount", then "Rp 2.000"). That, the money format and the date format are
  * all a parser really shares, so that is all this holds.
  */
 class Receipt(val lines: List<String>) {
@@ -19,9 +19,8 @@ class Receipt(val lines: List<String>) {
     /**
      * The value that follows one of [labels], on the same line or the next one.
      *
-     * The next-line form is why the following line is rejected when it is
-     * itself a label: an absent field would otherwise take its neighbour's
-     * value.
+     * The next line is rejected when it is itself a label: an absent field would
+     * otherwise take its neighbour's value.
      */
     fun field(vararg labels: String): String? {
         for ((index, line) in lines.withIndex()) {
@@ -34,30 +33,27 @@ class Receipt(val lines: List<String>) {
         return null
     }
 
-    /** [field], read as money. */
     fun amount(vararg labels: String): Long? = field(*labels)?.let(::parseAmount)
 
     /**
-     * The transaction's own timestamp.
+     * The transaction's own timestamp, or null when the receipt states none —
+     * fall back to [Email.date].
      *
-     * Labelled first; some receipts (a BRIZZI top up, say) state the time in
-     * the header and nowhere else, so any parseable line will do as a fallback.
-     * Returns null when the receipt states no date at all — the caller should
-     * fall back to [EmailMessage.date].
+     * Labelled first; some receipts state the time in the header and nowhere
+     * else, so any parseable line will do.
      */
     fun date(vararg labels: String): Long? =
         field(*labels)?.let(::parseTimestamp) ?: lines.firstNotNullOfOrNull(::parseTimestamp)
 
     /**
      * The timestamp of a receipt that states the day and the clock as two rows:
-     * "Tanggal 03-Agu-2026" then "Waktu 06:23:30 WIB" (BNI), "Tanggal 27 Jul
-     * 2026" then "Jam 15:22:45 WIB" (Mandiri).
+     * "Tanggal 03-Agu-2026", then "Waktu 06:23:30 WIB".
      *
-     * Found by shape rather than by label, because both banks head the section
-     * with a label of its own — "Tanggal & waktu transaksi" is what [field]
-     * would answer with. The clock is taken from the day's own line or below it,
-     * never above, so an unrelated time earlier in the mail cannot win. The zone
-     * travels with the clock, hence the two parsed as one string.
+     * Found by shape rather than by label, because banks that do this head the
+     * section with a label of its own — which is what [field] would answer with.
+     * The clock is taken from the day's own line or below it, never above, so an
+     * unrelated time earlier in the mail cannot win. The zone travels with the
+     * clock, hence the two parsed as one string.
      */
     fun splitDate(): Long? {
         val day = lines.indexOfFirst { parseTimestamp(it) != null }.takeIf { it >= 0 } ?: return null
@@ -70,15 +66,15 @@ class Receipt(val lines: List<String>) {
 
     companion object {
         /**
-         * The body, flattened here rather than taken as the app flattened it.
-         *
-         * html wins when there is any, because the layout is what pairs a label
-         * with its value and this is where that decision belongs: a bank whose
-         * markup flattens badly is then a fix in this repo, not a release of
-         * the app.
+         * The body, flattened here rather than upstream: the layout is what
+         * pairs a label with its value, so a bank whose markup flattens badly is
+         * a fix in this repo rather than a release of the app.
          */
-        fun of(email: EmailMessage): Receipt =
-            if (email.bodyHtml.isNotBlank()) ofHtml(email.bodyHtml) else Receipt(email.bodyText.toLines())
+        fun of(email: Email): Receipt = of(email.body)
+
+        /** As [of], for a body already in hand — a test fixture, say. */
+        fun of(body: String): Receipt =
+            if (TAG.containsMatchIn(body)) ofHtml(body) else Receipt(body.toLines())
 
         /**
          * Flattens html to one line per row.
@@ -99,6 +95,9 @@ class Receipt(val lines: List<String>) {
 
         private const val MARKER = "\\n"
 
+        /** Enough markup to be worth parsing as html rather than reading as lines. */
+        private val TAG = Regex("<[a-zA-Z!/]")
+
         private fun String.toLines(): List<String> =
             lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
     }
@@ -108,8 +107,8 @@ class Receipt(val lines: List<String>) {
  * "Rp13.000", "Rp 2.000", "Rp1.000.000,00" — dots group, a comma is cents, and
  * the cents are dropped since a ledger in rupiah has none worth keeping.
  *
- * Lenient by design: this is for a value already found by its label, so
- * whatever digits are in it are the amount.
+ * Lenient by design: this is for a value already found by its label, so whatever
+ * digits are in it are the amount.
  *
  * ponytail: Indonesian grouping only. A bank that writes "1,000,000.00" needs
  * the separators sniffed rather than assumed; none of them do.
@@ -130,11 +129,10 @@ fun findAmount(text: String): Long? =
     CURRENCY.find(text)?.groupValues?.get(1)?.let(::parseAmount)
 
 /**
- * "11 Aug 2026, 10:30:27 WIB", "05 August 2026, 13:23 WIB",
- * "11 August 2026 19:56 WIB", "13 Agustus 2026 , 09:16:10", "03-Agu-2026".
+ * "11 Aug 2026, 10:30:27 WIB", "13 Agustus 2026 , 09:16:10", "03-Agu-2026".
  *
- * The stated zone wins when there is one: a receipt saying 13:23 WIB means the
- * same instant wherever the phone happens to be. [fallbackZone] covers the rest.
+ * A stated zone wins: a receipt saying 13:23 WIB means the same instant wherever
+ * the phone happens to be. [fallbackZone] covers the rest.
  */
 fun parseTimestamp(text: String, fallbackZone: ZoneId = ZoneId.systemDefault()): Long? {
     val match = TIMESTAMP.find(text) ?: return null
@@ -155,32 +153,11 @@ fun parseTimestamp(text: String, fallbackZone: ZoneId = ZoneId.systemDefault()):
     }
 }
 
-/**
- * What kind of transaction [text] describes — a subject and the receipt's own
- * "Jenis Transaksi" are the usual inputs.
- *
- * Expense unless something says otherwise, because that is what the great
- * majority of these emails are.
- */
-/**
- * Whether the text reads as money arriving rather than leaving.
- *
- * Only this much is shared. What a provider calls a transaction is the
- * provider's own vocabulary and belongs in its source, which declares the kinds
- * it can produce and maps its own wording onto them — a lookup table here would
- * have to know every bank's phrasing, and would quietly mis-file the first one
- * it didn't.
- *
- * Money in is the exception because every provider says it the same handful of
- * ways, and getting it wrong flips the sign on the transaction.
- */
-fun isIncome(vararg text: String): Boolean = INCOME.containsMatchIn(text.joinToString(" "))
-
 private val CURRENCY = Regex("(?:Rp|IDR)\\s*([\\d.,]+)", RegexOption.IGNORE_CASE)
 
 /**
  * `11 Aug 2026, 10:30:27` — the time is optional, the seconds too, and a hyphen
- * groups the date as readily as a space ("03-Agu-2026", BNI).
+ * groups the date as readily as a space ("03-Agu-2026").
  */
 private val TIMESTAMP = Regex(
     "(\\d{1,2})[\\s-]+([A-Za-z]+)[\\s-]+(\\d{4})(?:\\s*,?\\s*(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?",
@@ -205,12 +182,3 @@ private val MONTHS = mapOf(
     "agu" to 8, "aug" to 8, "sep" to 9, "okt" to 10, "oct" to 10,
     "nov" to 11, "des" to 12, "dec" to 12,
 )
-
-// Matched at a word start only, or "Biaya Termasuk PPN" on a BRI receipt would
-// read as money coming in. No trailing boundary, so "transferred" still counts.
-private fun words(vararg words: String) =
-    Regex("\\b(${words.joinToString("|")})", RegexOption.IGNORE_CASE)
-
-private val INCOME = words("masuk", "diterima", "kredit", "refund", "received", "incoming", "cashback")
-
-

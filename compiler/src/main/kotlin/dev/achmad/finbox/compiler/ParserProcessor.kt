@@ -13,23 +13,22 @@ import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.Modifier
 
-private const val SOURCE_ANNOTATION = "dev.achmad.finbox.parser.Source"
-private const val TRANSACTION_SOURCE = "dev.achmad.finbox.parser.TransactionSource"
+private const val PARSER_ANNOTATION = "dev.achmad.finbox.parser.Parser"
+private const val EMAIL_PARSER = "dev.achmad.finbox.parser.EmailParser"
 
 /** Must match GENERATED_CLASS in FinboxParserPlugin, which puts it in the manifest. */
 private const val GENERATED_PACKAGE = "dev.achmad.finbox.parser.generated"
-private const val GENERATED_CLASS = "GeneratedSource"
+private const val GENERATED_CLASS = "GeneratedParser"
 
 /**
- * Re-exports the single `@Source` class in a parser module under a fixed,
- * predictable name.
+ * Re-exports the single `@Parser` class under a fixed name, so the manifest can
+ * point at [GENERATED_CLASS] unconditionally and `finbox { }` needs no
+ * `className`.
  *
- * The indirection is what lets `finbox { }` drop `className`: the manifest can
- * name [GENERATED_CLASS] unconditionally, because this processor guarantees one
- * exists. It also moves what used to be a runtime failure — a typo'd class name
- * surfacing as "Failed to instantiate" on the user's phone — to a build error.
+ * It also turns a typo'd class name from "Failed to instantiate" on the user's
+ * phone into a build error.
  */
-class SourceProcessor(
+class ParserProcessor(
     private val codeGenerator: CodeGenerator,
     private val logger: KSPLogger,
 ) : SymbolProcessor {
@@ -40,22 +39,22 @@ class SourceProcessor(
         if (invoked) return emptyList()
         invoked = true
 
-        val annotated = resolver.getSymbolsWithAnnotation(SOURCE_ANNOTATION)
+        val annotated = resolver.getSymbolsWithAnnotation(PARSER_ANNOTATION)
             .filterIsInstance<KSClassDeclaration>()
             .toList()
 
         val decl = when {
             annotated.isEmpty() -> {
                 logger.error(
-                    "No @Source class found. Annotate this parser's entry point with " +
-                        "@dev.achmad.finbox.parser.Source.",
+                    "No @Parser class found. Annotate this parser's entry point with " +
+                        "@dev.achmad.finbox.parser.Parser.",
                 )
                 return emptyList()
             }
             annotated.size > 1 -> {
                 val names = annotated.joinToString { it.qualifiedName?.asString().orEmpty() }
                 logger.error(
-                    "Exactly one @Source class is allowed per parser, found ${annotated.size}: $names.",
+                    "Exactly one @Parser class is allowed per parser, found ${annotated.size}: $names.",
                     annotated.first(),
                 )
                 return emptyList()
@@ -63,27 +62,27 @@ class SourceProcessor(
             else -> annotated.single()
         }
 
-        val isSource = decl.getAllSuperTypes()
-            .any { it.declaration.qualifiedName?.asString() == TRANSACTION_SOURCE }
-        if (!isSource) {
-            logger.error("@Source class must implement TransactionSource.", decl)
+        val isParser = decl.getAllSuperTypes()
+            .any { it.declaration.qualifiedName?.asString() == EMAIL_PARSER }
+        if (!isParser) {
+            logger.error("@Parser class must implement EmailParser.", decl)
             return emptyList()
         }
         if (decl.classKind != ClassKind.CLASS && decl.classKind != ClassKind.OBJECT) {
-            logger.error("@Source must be on a class or object, not a ${decl.classKind}.", decl)
+            logger.error("@Parser must be on a class or object, not a ${decl.classKind}.", decl)
             return emptyList()
         }
         if (Modifier.ABSTRACT in decl.modifiers) {
-            logger.error("@Source class must be concrete; the app instantiates it reflectively.", decl)
+            logger.error("@Parser class must be concrete; the app instantiates it reflectively.", decl)
             return emptyList()
         }
         if (decl.primaryConstructor?.parameters?.isNotEmpty() == true) {
-            logger.error("@Source class must have a no-argument constructor.", decl)
+            logger.error("@Parser class must have a no-argument constructor.", decl)
             return emptyList()
         }
 
         val fqn = decl.qualifiedName?.asString() ?: run {
-            logger.error("@Source class must be top-level and named.", decl)
+            logger.error("@Parser class must be top-level and named.", decl)
             return emptyList()
         }
 
@@ -97,12 +96,12 @@ class SourceProcessor(
         ).bufferedWriter().use { out ->
             out.write(
                 """
-                |// Generated from @Source on $fqn. Do not edit.
+                |// Generated from @Parser on $fqn. Do not edit.
                 |package $GENERATED_PACKAGE
                 |
-                |import dev.achmad.finbox.parser.TransactionSource
+                |import dev.achmad.finbox.parser.EmailParser
                 |
-                |class $GENERATED_CLASS : TransactionSource by $instance
+                |class $GENERATED_CLASS : EmailParser by $instance
                 |
                 """.trimMargin(),
             )
@@ -112,7 +111,7 @@ class SourceProcessor(
     }
 }
 
-class SourceProcessorProvider : SymbolProcessorProvider {
+class ParserProcessorProvider : SymbolProcessorProvider {
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        SourceProcessor(environment.codeGenerator, environment.logger)
+        ParserProcessor(environment.codeGenerator, environment.logger)
 }

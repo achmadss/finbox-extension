@@ -29,7 +29,7 @@ rootProject.name = "finbox-parser"
 includeBuild("build-logic")
 
 include(":compiler")
-include(":lib:receipt")
+include(":lib")
 include(":parsers:bni")
 include(":parsers:bri")
 include(":parsers:jago")

@@ -5,9 +5,9 @@ plugins {
 finbox {
     name = "Bank Jago"
     provider = "jago"
-    versionCode = 6
+    versionCode = 7
 }
 
 dependencies {
-    implementation(project(":lib:receipt"))
+    implementation(project(":lib"))
 }

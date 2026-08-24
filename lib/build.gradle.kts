@@ -8,7 +8,7 @@ plugins {
 // heuristics that change with every bank quirk, and pushing them through the
 // app's API would orphan every published parser each time.
 android {
-    namespace = "dev.achmad.finbox.lib.receipt"
+    namespace = "dev.achmad.finbox.lib"
     compileSdk = 36
     defaultConfig {
         minSdk = 26

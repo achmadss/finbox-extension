@@ -8,7 +8,7 @@ parser API comes from JitPack, which builds it from finbox-android on demand.
 The first build of a version JitPack has not seen takes a minute or two while
 it does that.
 
-## Add a source
+## Add a parser
 
 **1. Create the module.** `parsers/<provider>/build.gradle.kts`:
 
@@ -22,93 +22,93 @@ finbox {
 }
 
 dependencies {
-    implementation(project(":lib:receipt"))
+    implementation(project(":lib"))
 }
 ```
 
 Register it in `settings.gradle.kts`.
 
-**2. Implement `TransactionSource`** in `dev.achmad.finbox.parser.<provider>`,
-annotated with `@Source`:
+**2. Implement `EmailParser`** in `dev.achmad.finbox.parser.<provider>`,
+annotated with `@Parser`:
 
 ```kotlin
-@Source
-class JagoSource : TransactionSource {
+@Parser
+class JagoParser : EmailParser {
 
-    override val kinds = listOf(PAYMENT, TRANSFER, OTHER)
+    override fun types() = listOf(PAYMENT, TRANSFER, OTHER)
 
-    override val emailQuery = EmailQuery.from("noreply@jago.com")
+    override fun emailQuery() = EmailQuery.from("noreply@jago.com")
 
-    override fun isEmailForProvider(email: EmailMessage): Boolean { /* ... */ }
-
-    override suspend fun parseEmail(email: EmailMessage): List<ParsedTransaction> { /* ... */ }
+    override suspend fun parse(email: Email): List<ParsedTransaction> { /* ... */ }
 }
 ```
 
-Exactly one `@Source` class per module. Getting that wrong — missing
+Exactly one `@Parser` class per module. Getting that wrong — missing
 annotation, two of them, an abstract class, constructor arguments — fails the
 build rather than the phone.
 
 The class carries no name, version or id. `:compiler` generates a delegate
-called `GeneratedSource` that the manifest points at, and the app takes the
-identity from the manifest instead. A source's id is derived from its name and
+called `GeneratedParser` that the manifest points at, and the app takes the
+identity from the manifest instead. A parser's id is derived from its name and
 `versionCode`, so both are part of your published contract.
 
 **3. Add a launcher icon** at `src/main/res/mipmap-<density>/ic_launcher.png`.
 The app shows it in the parser list, and `tools/update-repo.py` copies the
 192px one into `repo/icon/`.
 
-### The four members
+### The three members
 
-`kinds` is every type of transaction this source can produce, in your own
-vocabulary — `QRIS`, `TOP_UP`, `TRANSFER_BI_FAST`. The app knows only expense
-and income, so each kind says which it is; the app lists them on the parser's
-page with a switch each, and skips a transaction whose kind the user switched
-off.
+`types()` is every type of transaction this parser can produce, in your own
+vocabulary — `QRIS`, `TOP_UP`, `TRANSFER_BI_FAST`. The app knows only which way
+the money went, so each type says that; the app lists them on the parser's page
+with a switch each, and skips a transaction whose type the user switched off.
 
 ```kotlin
-val QRIS = TransactionKind("QRIS", "QRIS Payment", TransactionType.EXPENSE)
+val QRIS = TransactionType("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
 ```
 
 The `key` is stored with every transaction parsed under it and with the user's
 switch, so renaming one loses both — rename the display name instead. Always
 declare a catch-all (`OTHER`): banks add transaction types without warning, and
 a receipt you cannot classify should land somewhere visible rather than be
-guessed at. A kind you return but never declared is a switch the user can never
-reach, so test for that — every source test here does.
+guessed at. A type you return but never declared is a switch the user can never
+reach, so test for that — every parser test here does.
 
-`emailQuery` is what the app asks Gmail for. Narrow it to the sender the bank
+`emailQuery()` is what the app asks Gmail for. Narrow it to the sender the bank
 notifies from, and never put dates in it — the app adds its own window. It only
 decides what gets *downloaded*: fetching one message costs twenty quota units
 against five for listing five hundred ids, so a whole mailbox is expensive.
-`EmailQuery.raw()` takes anything Gmail's search box accepts. `EmailQuery.everything()`
-exists but disables narrowing for every other installed source too, so reach
+`EmailQuery.raw()` takes anything Gmail's search box accepts. `EmailQuery.EVERYTHING`
+exists but disables narrowing for every other installed parser too, so reach
 for it only if the bank really sends from unpredictable addresses.
 
-`isEmailForProvider` decides what is genuinely a transaction. A bank sends
-statements, OTPs and promotions from the same address as its receipts, and they
-must not reach the parser. Match on something a receipt always has and an
-advert never does — a reference number, a summary table.
+`parse()` reads the email, or returns an empty list. Empty is how you disown one,
+and it covers both cases the app cares about: mail from another provider, and
+this provider's own statements, OTPs and promotions — a bank sends those from
+the same address as its receipts. Guard on something a receipt always has and
+an advert never does — a reference number, a summary table — and return empty
+again if the amount cannot be read. The app then offers the email to the next
+parser, so a wrong guess costs nothing but a wasted call.
 
-`parseEmail` returns what it reliably found, each transaction tagged with one of
-your `kinds`. Return an empty list when the amount cannot be read: the app drops
-the email rather than storing a guess. Leave fields null rather than inventing
-them.
+`amount`, `currency`, `date` and `type` are required: a transaction missing any
+of them is not worth storing, so return nothing instead. The rest are optional
+because providers genuinely differ. When the receipt states no time of its own,
+pass `email.date`.
 
 ### What belongs here, and what doesn't
 
 A parser holds the knowledge of one bank's emails. It never fetches, never
 schedules, never touches a token or an HTTP client — the app owns all of that,
-and hands over an `EmailMessage`.
+and hands over an `Email`.
 
-Conversely the app holds no opinion about parsing. It passes the message parts
-exactly as they arrived, html included; turning markup into readable lines is
-your call, and `:lib:receipt` does it.
+Conversely the app holds no opinion about parsing. It passes the body exactly as
+it arrived, html included; turning markup into readable lines is your call, and
+`:lib` does it.
 
 ## Use the receipt library
 
-`lib/receipt` is shared by every parser and compiled into each APK. It
-covers what banks have in common:
+`lib/` is shared by every parser and compiled into each APK. It covers what
+banks have in common, and nothing that belongs to one of them:
 
 ```kotlin
 val receipt = Receipt.of(email)     // flattens html to one line per row
@@ -118,13 +118,12 @@ receipt.amount("Nominal")                     // "Rp 1.151.800" → 1151800
 receipt.date("Tanggal Transaksi")             // honours a stated WIB/WITA/WIT
 receipt.splitDate()                           // a day and a clock on two rows (BNI, Mandiri)
 receipt.statedAmount()                        // the first "Rp …" in prose
-isIncome(kind, email.subject)                 // money arriving rather than leaving
 ```
 
-`isIncome` is all the classifying the library does. Which *kind* a receipt is
-belongs in your source, as a `when` over the bank's own wording — a shared
-lookup table would have to know every bank's phrasing, and would quietly
-mis-file the first one it didn't.
+Classifying is not in there, deliberately. Which *type* a receipt is, and which
+way the money went, both come from the bank's own wording, so both belong in
+your parser as a `when` over that wording. A shared lookup table would have to
+know every bank's phrasing, and would quietly mis-file the first one it didn't.
 
 Two layouts are already handled: label and value on one line (BRI, BNI,
 Mandiri) and on two, with or without a colon (Jago). If a new bank breaks something here, fix it
@@ -132,7 +131,9 @@ here — that is why it is a library and not copied into each parser.
 
 Anything genuinely shared belongs in `lib/`, never in `parser-api`. The API
 is provided by the app, so moving it orphans published parsers; a library
-ships inside your APK and costs a release of that parser alone.
+ships inside your APK and costs a release of that parser alone. And "shared"
+means shared: one bank's vocabulary in there is one every other parser has to
+carry and none of them can correct.
 
 ## Test
 
@@ -145,10 +146,11 @@ and still reports success.
 
 Test against real emails. Save one as `src/test/resources/<provider>/<case>.txt`,
 flattened the way the app hands it over — one line per table row — with names
-and account numbers redacted, and assert the parsed amount, date, kind and
+and account numbers redacted, and assert the parsed amount, date, type and
 merchant. The fixtures are examples of real layouts, not a list of what the
-source supports: what it supports is whatever `kinds` declares. `BriSourceTest` and `JagoSourceTest` are worth copying. Cover each
-distinct layout the bank sends, and one email that must *not* be claimed.
+parser supports: what it supports is whatever `types()` declares. `BriParserTest`
+and `JagoParserTest` are worth copying. Cover each distinct layout the bank
+sends, and one email that must *not* be claimed.
 
 Plain JUnit on the JVM, no Android. Everything the plugin declares `compileOnly`
 is a real `testImplementation` dependency, since tests run without an app to
@@ -171,8 +173,8 @@ Missing is decided by name. The plugin writes
 follows from the two things that name it:
 
 - **Bump `versionCode`** in `finbox {}` and that parser alone is rebuilt. Do
-  it for every published change, including one that only touches `lib/receipt`,
-  since that is compiled into your APK.
+  it for every published change, including one that only touches `lib/`, since
+  that is compiled into your APK.
 - **Bump `finbox.apiVersion`** and every parser is rebuilt, which is what an
   API change means — they are all compiled against it.
 - **Change neither** and nothing is built. That is the point: an untouched
@@ -195,7 +197,7 @@ every published parser uninstallable over the old one.
 
 `finbox.apiVersion` in `gradle.properties` is the parser API to build against.
 It becomes the APK's `finbox.parser.lib` metadata and the leading part of
-its `versionName` (`1.4.7` = API 1.4, versionCode 7).
+its `versionName` (`1.0.7` = API 1.0, versionCode 7).
 
 The app loads anything from its `MIN_LIB_VERSION` up to the version it ships.
 Additions to the API raise only the ceiling, so published parsers keep

@@ -90,7 +90,7 @@ def targets() -> int:
     """Print the assembleRelease task of every parser whose APK is missing.
 
     A published version is final: the index carries its sha256, and two builds
-    of the same source are not byte-identical, so rebuilding one already in
+    of the same parser are not byte-identical, so rebuilding one already in
     repo/apk would hand the app a new hash for a version it has.
     """
     for provider, (module, _, version_name, _) in sorted(declared().items()):
