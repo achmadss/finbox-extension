@@ -95,6 +95,31 @@ of them is not worth storing, so return nothing instead. The rest are optional
 because providers genuinely differ. When the receipt states no time of its own,
 pass `email.date`.
 
+#### Three slots, three different jobs
+
+Most receipts state the same three things, and each has exactly one home:
+
+| The receipt says | Goes in | For example |
+|---|---|---|
+| what kind of movement this was | `method` | "Jenis Transaksi: QRIS Bayar" |
+| who the other side was | `merchant` | "Nama Merchant", "Penerima", a partner |
+| what was typed about *this* one | `description` | "Catatan: kopi" |
+
+`description` is the one that goes wrong. The test is whether two transactions
+of the same kind could carry different text there. **Never put the email subject
+in it, and never the provider's word for the kind — that is `method`, and saying
+it twice adds nothing.**
+
+That is not a tidiness rule. The app reads `merchant` and `description` as its
+evidence that a transaction's purpose is knowable at all, and it deliberately
+knows nothing about any bank, so it cannot tell your boilerplate from a real
+merchant name. A subject repeated on four hundred receipts arrives looking like
+four hundred descriptions, and rows with nothing to go on get categorized by
+guesswork instead of being marked unknown.
+
+Leave a field null when the receipt does not state it. A gap is a fact about the
+receipt and the app handles it; something invented to fill the gap is not.
+
 ### What belongs here, and what doesn't
 
 A parser holds the knowledge of one bank's emails. It never fetches, never
