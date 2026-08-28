@@ -1,3 +1,17 @@
+> **Archived.** The parsers moved into
+> [finbox-android](https://github.com/achmadss/finbox-android) as the
+> `extension/` module, and are now compiled into the app.
+>
+> They were separate APKs because Tachiyomi's sources are: a site changes its
+> html on a Tuesday and one extension has to ship that afternoon. Banks do not
+> change receipt templates that way, and there are four of them and one author,
+> so the publishing pipeline, the signature trust store, the update notifier and
+> this second repository were all guarding against a problem that never arrived.
+> A bank now ships in the next app release.
+>
+> This repository stays read-only as the only record of how the published model
+> worked. To add a bank, see finbox-android's `CONTRIBUTING.md`.
+
 # finbox-parser
 
 Parsers for [finbox](https://github.com/achmadss/finbox-android), the app that
