@@ -10,10 +10,8 @@ import dev.achmad.finbox.parser.TransactionMethod
 import dev.achmad.finbox.lib.Receipt
 
 /**
- * Parser for Livin' by Mandiri receipts.
- *
- * A label and its value share one flattened row, and the day and the clock are
- * two rows of their own:
+ * A label and its value share one flattened row; the day and the clock are two
+ * rows of their own:
  * ```
  * Penerima
  * APOTEK KAWI JAYA BSD
@@ -22,11 +20,6 @@ import dev.achmad.finbox.lib.Receipt
  * Nominal Transaksi Rp 41.000,00
  * No. Referensi 2607271121582462322
  * ```
- * Livin' renames the amount per transaction — "Nominal Transaksi", "Nominal
- * Top-up", "Nominal Investasi" — so it is read by the word all three begin
- * with; what follows is never digits, and the figure is found regardless.
- *
- * No fee is ever stated of its own: the amount shown is what left the account.
  */
 @Parser
 class MandiriParser : EmailParser {
@@ -39,9 +32,8 @@ class MandiriParser : EmailParser {
         if ("bankmandiri.co.id" !in email.from.lowercase()) return emptyList()
         val receipt = Receipt.of(email)
 
-        // A labelled nominal separates a receipt from a promotion, which states
-        // its "Rp50.000" in prose. Not the reference number: an SBN order is a
-        // real payment and carries none.
+        // A labelled amount separates a receipt from a promotion, and an SBN
+        // order carries no reference number, so amount is the criterion.
         val amount = receipt.amount(*AMOUNT) ?: return emptyList()
 
         return listOf(
@@ -50,12 +42,10 @@ class MandiriParser : EmailParser {
                 currency = "IDR",
                 // Stated as two rows, a day and a clock, hence splitDate.
                 date = receipt.splitDate() ?: email.date,
-                // The subject always names it: "Pembayaran Berhasil!".
                 method = methodOf(email.subject),
                 merchant = receipt.field(*MERCHANT),
-                // The subject is the same on every receipt of a kind, so it
-                // describes nothing. No note field is known in Mandiri's mail;
-                // left null until one turns up.
+                // The subject is the same on every receipt of a kind, and
+                // Mandiri's mail knows no note field, so description is null.
                 description = null,
                 reference = receipt.field(*REFERENCE),
             ),
@@ -63,8 +53,6 @@ class MandiriParser : EmailParser {
     }
 
     /**
-     * Which method a receipt is, from the subject — the body never names it.
-     *
      * No QRIS method is declared: a QRIS payment arrives under the same
      * "Pembayaran Berhasil!" as any other, and a switch that cannot be honoured
      * is worse than no switch.

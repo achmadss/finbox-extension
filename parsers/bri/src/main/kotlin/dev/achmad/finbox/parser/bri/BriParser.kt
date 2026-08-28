@@ -10,8 +10,6 @@ import dev.achmad.finbox.parser.TransactionMethod
 import dev.achmad.finbox.lib.Receipt
 
 /**
- * Parser for BRImo transaction receipts.
- *
  * They arrive as html tables, which flatten to one line per row:
  * ```
  * Nomor Referensi 192779074268
@@ -21,8 +19,6 @@ import dev.achmad.finbox.lib.Receipt
  * Nominal Rp13.000
  * Biaya Admin Rp0
  * ```
- * Every field is read by its label: QRIS, transfer and BRIZZI receipts share no
- * common template, and BRI adds methods without warning.
  */
 @Parser
 class BriParser : EmailParser {
@@ -36,8 +32,8 @@ class BriParser : EmailParser {
         if ("bri.co.id" !in email.from.lowercase()) return emptyList()
         val receipt = Receipt.of(email)
 
-        // A receipt states a reference number and what was charged. Statements,
-        // OTPs and promotions from the same address state neither.
+        // A receipt states a reference number and what was charged; OTPs and
+        // promotions state neither.
         val reference = receipt.field(*REFERENCE) ?: return emptyList()
 
         // Nominal is what was spent, Total is that plus the admin fee — the
@@ -52,8 +48,8 @@ class BriParser : EmailParser {
             ParsedTransaction(
                 amount = amount,
                 currency = "IDR",
-                // The body's timestamp is when BRI booked it; the mail's own
-                // arrival is close but not the same, so it is only the fallback.
+                // The receipt's timestamp is when BRI booked it; the mail's
+                // arrival is only a fallback.
                 date = receipt.date(*DATE) ?: email.date,
                 method = methodOf(stated, email.subject),
                 merchant = receipt.field(*MERCHANT),
@@ -64,12 +60,9 @@ class BriParser : EmailParser {
     }
 
     /**
-     * Which method a receipt is, from what BRI called it.
-     *
-     * Order is the whole trick: "Transfer BI-FAST" contains "transfer", so the
-     * narrower wording is tested first, and BRIZZI before either since a top up
-     * is worded as a purchase. Anything unrecognised lands in [OTHER] — a
-     * visible, switchable row beats one booked as a transfer it wasn't.
+     * Order matters: "Transfer BI-FAST" contains "transfer", and a top up is
+     * worded as a purchase, so the narrower wording is tested first. Anything
+     * unrecognised lands in [OTHER].
      */
     private fun methodOf(vararg text: String): TransactionMethod {
         val joined = text.joinToString(" ").lowercase()
@@ -84,16 +77,10 @@ class BriParser : EmailParser {
     }
 
     /**
-     * What the sender typed on the transfer, when they typed anything.
-     *
-     * Not the transaction kind and not the subject: both of those are the same
-     * on every receipt of a method, so neither describes anything. This is the
-     * one line here that differs transaction to transaction.
-     *
-     * BRImo leaves the label in with the value empty, so the receipt reader
-     * hands back the line after it — usually the next label. One of this
-     * receipt's own labels is not a note, and "-" is BRImo saying the box was
-     * left blank.
+     * BRImo leaves an empty value in place, so the reader hands back the next
+     * line — usually another label. Both a known label and "-" (BRImo for an
+     * empty box) are dropped. The kind and subject are the same on every
+     * receipt, so this note is the only text that differs.
      */
     private fun Receipt.note(): String? = field(*NOTE)?.trim()?.takeIf { value ->
         value != "-" && value.isNotEmpty() &&

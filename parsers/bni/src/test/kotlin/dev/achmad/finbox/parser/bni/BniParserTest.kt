@@ -10,11 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The fixtures are real wondr by BNI notifications, flattened by the app's
- * html-to-text (one line per table row) and with names and account numbers
- * redacted.
- */
+/** Real wondr by BNI notifications, flattened and redacted. */
 class BniParserTest {
 
     private val parser = BniParser()
@@ -38,7 +34,6 @@ class BniParserTest {
         body = body,
     )
 
-    /** A parser claims an email by returning something for it. */
     private fun claims(email: Email): Boolean =
         runBlocking { parser.parse(email) }.isNotEmpty()
 
@@ -76,9 +71,8 @@ class BniParserTest {
         assertEquals(23_500L, parsed.amount)
         assertEquals("QRIS", parsed.method?.key)
         assertEquals("QRIS INDOMARET", parsed.merchant)
-        // "Jenis transaksi" says QRIS, which is already the method. Repeating it
-        // as a description would claim the receipt says something about this
-        // transaction when it says the same thing about every QRIS payment.
+        // "Jenis transaksi" already names the method, so duplicating it as a
+        // description adds nothing.
         assertNull(parsed.description)
         assertEquals(wib(2026, 8, 11, 20, 43, 33), parsed.date)
         assertEquals("202608110843260325", parsed.reference)

@@ -6,14 +6,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import org.jsoup.Jsoup
 
-/**
- * A bank receipt, flattened to one line per row.
- *
- * Every bank lays its receipt out differently, but they all state fields as a
- * label and a value — either on one line ("Nominal Rp13.000") or on two
- * ("Amount", then "Rp 2.000"). That, the money format and the date format are
- * all a parser really shares, so that is all this holds.
- */
+/** A bank receipt, flattened to one line per row. */
 class Receipt(val lines: List<String>) {
 
     /**
@@ -36,24 +29,20 @@ class Receipt(val lines: List<String>) {
     fun amount(vararg labels: String): Long? = field(*labels)?.let(::parseAmount)
 
     /**
-     * The transaction's own timestamp, or null when the receipt states none —
-     * fall back to [Email.date].
+     * The transaction's own timestamp, or null when the receipt states none.
      *
-     * Labelled first; some receipts state the time in the header and nowhere
-     * else, so any parseable line will do.
+     * Some receipts state the time in the header and nowhere else, so any
+     * parseable line will do.
      */
     fun date(vararg labels: String): Long? =
         field(*labels)?.let(::parseTimestamp) ?: lines.firstNotNullOfOrNull(::parseTimestamp)
 
     /**
-     * The timestamp of a receipt that states the day and the clock as two rows:
-     * "Tanggal 03-Agu-2026", then "Waktu 06:23:30 WIB".
-     *
-     * Found by shape rather than by label, because banks that do this head the
-     * section with a label of its own — which is what [field] would answer with.
-     * The clock is taken from the day's own line or below it, never above, so an
-     * unrelated time earlier in the mail cannot win. The zone travels with the
-     * clock, hence the two parsed as one string.
+     * The day and the clock arrive as two rows; the day is found by shape
+     * because banks that do this head the section with a label of its own,
+     * which is what [field] would answer with. Only the day's own line or below
+     * is searched, so an unrelated time earlier in the mail cannot win, and the
+     * zone is read with the clock.
      */
     fun splitDate(): Long? {
         val day = lines.indexOfFirst { parseTimestamp(it) != null }.takeIf { it >= 0 } ?: return null
@@ -66,29 +55,24 @@ class Receipt(val lines: List<String>) {
 
     companion object {
         /**
-         * The body, flattened here rather than upstream: the layout is what
-         * pairs a label with its value, so a bank whose markup flattens badly is
-         * a fix in this repo rather than a release of the app.
+         * Flattened here rather than upstream: a bank whose markup flattens
+         * badly is a fix in this repo rather than a release of the app.
          */
         fun of(email: Email): Receipt = of(email.body)
 
-        /** As [of], for a body already in hand — a test fixture, say. */
+        /** As [of], for a body already in hand. */
         fun of(body: String): Receipt =
             if (TAG.containsMatchIn(body)) ofHtml(body) else Receipt(body.toLines())
 
         /**
-         * Flattens html to one line per row.
-         *
-         * `Jsoup.text()` alone returns a single line, which loses what pairs a
-         * label with its value — these mails put both in one table row and
-         * nothing else marks where a field ends.
+         * `Jsoup.text()` alone collapses the mail to one line, losing what pairs
+         * a label with its value, so row markers are inserted and restored.
          */
         fun ofHtml(html: String): Receipt {
             val document = Jsoup.parse(html)
             document.outputSettings().prettyPrint(false)
             document.select("style, script, head").remove()
-            // A literal marker, not a newline: text() collapses real whitespace,
-            // so the break has to survive as characters and be put back after.
+            // Literal marker, not a newline: text() collapses whitespace, so the break must survive as text.
             document.select("br, tr, p, div, li, h1, h2, h3, h4, table").before(MARKER)
             return Receipt(document.text().replace(MARKER, "\n").toLines())
         }
@@ -104,14 +88,13 @@ class Receipt(val lines: List<String>) {
 }
 
 /**
- * "Rp13.000", "Rp 2.000", "Rp1.000.000,00" — dots group, a comma is cents, and
- * the cents are dropped since a ledger in rupiah has none worth keeping.
+ * Dots group, a comma is cents; cents are dropped because a ledger in rupiah
+ * has none worth keeping.
  *
- * Lenient by design: this is for a value already found by its label, so whatever
+ * Indonesian grouping only.
+ *
+ * Lenient by design: the value was already found by its label, so whatever
  * digits are in it are the amount.
- *
- * ponytail: Indonesian grouping only. A bank that writes "1,000,000.00" needs
- * the separators sniffed rather than assumed; none of them do.
  */
 fun parseAmount(raw: String): Long? {
     val digits = Regex("[\\d.,]+").find(raw)?.value ?: return null
@@ -119,11 +102,10 @@ fun parseAmount(raw: String): Long? {
 }
 
 /**
- * The first amount in a line of prose, e.g. "a transaction of Rp33.189 using
- * your debit card".
+ * The first amount in a line of prose.
  *
- * Unlike [parseAmount] this insists on a currency marker, because an unlabelled
- * line is as likely to hold a card number or a terminal id as a price.
+ * Unlike [parseAmount], this insists on a currency marker: an unlabelled line
+ * is as likely to hold a card number or a terminal id as a price.
  */
 fun findAmount(text: String): Long? =
     CURRENCY.find(text)?.groupValues?.get(1)?.let(::parseAmount)
@@ -131,8 +113,8 @@ fun findAmount(text: String): Long? =
 /**
  * "11 Aug 2026, 10:30:27 WIB", "13 Agustus 2026 , 09:16:10", "03-Agu-2026".
  *
- * A stated zone wins: a receipt saying 13:23 WIB means the same instant wherever
- * the phone happens to be. [fallbackZone] covers the rest.
+ * A stated zone wins — it is the same instant wherever the phone happens to
+ * be — and [fallbackZone] covers the rest.
  */
 fun parseTimestamp(text: String, fallbackZone: ZoneId = ZoneId.systemDefault()): Long? {
     val match = TIMESTAMP.find(text) ?: return null

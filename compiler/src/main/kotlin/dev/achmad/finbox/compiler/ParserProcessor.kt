@@ -21,12 +21,8 @@ private const val GENERATED_PACKAGE = "dev.achmad.finbox.parser.generated"
 private const val GENERATED_CLASS = "GeneratedParser"
 
 /**
- * Re-exports the single `@Parser` class under a fixed name, so the manifest can
- * point at [GENERATED_CLASS] unconditionally and `finbox { }` needs no
- * `className`.
- *
- * It also turns a typo'd class name from "Failed to instantiate" on the user's
- * phone into a build error.
+ * Re-exports the single `@Parser` class under a fixed name, turning a typo'd
+ * class name from a runtime failure on the phone into a build error.
  */
 class ParserProcessor(
     private val codeGenerator: CodeGenerator,
@@ -86,7 +82,6 @@ class ParserProcessor(
             return emptyList()
         }
 
-        // An object is referenced directly; a class is constructed.
         val instance = if (decl.classKind == ClassKind.OBJECT) fqn else "$fqn()"
 
         codeGenerator.createNewFile(

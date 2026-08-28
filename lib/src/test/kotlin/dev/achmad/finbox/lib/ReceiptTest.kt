@@ -9,10 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The two receipt layouts this has to cover: BRI puts a label and its value on
- * one line, Jago puts them on two.
- */
 class ReceiptTest {
 
     private val bri = Receipt(
@@ -161,7 +157,6 @@ class ReceiptTest {
             ),
             receipt.lines,
         )
-        // Both layouts, out of the same markup.
         assertEquals("192779074268", receipt.field("Nomor Referensi"))
         assertEquals(2_000L, receipt.amount("Amount"))
     }

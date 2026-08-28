@@ -9,10 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The fixtures are real BRImo receipts, flattened by the app's html-to-text
- * (one line per table row) and with names and account numbers redacted.
- */
+/** Real BRImo receipts, flattened and redacted. */
 class BriParserTest {
 
     private val parser = BriParser()
@@ -36,7 +33,6 @@ class BriParserTest {
         body = body,
     )
 
-    /** A parser claims an email by returning something for it. */
     private fun claims(email: Email): Boolean =
         runBlocking { parser.parse(email) }.isNotEmpty()
 

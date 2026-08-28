@@ -10,11 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The fixtures are real Livin' by Mandiri notifications, flattened by the app's
- * html-to-text (one line per table row) and with names and account numbers
- * redacted.
- */
+/** Real Livin' notifications, flattened and redacted. */
 class MandiriParserTest {
 
     private val parser = MandiriParser()
@@ -38,7 +34,6 @@ class MandiriParserTest {
         body = body,
     )
 
-    /** A parser claims an email by returning something for it. */
     private fun claims(email: Email): Boolean =
         runBlocking { parser.parse(email) }.isNotEmpty()
 

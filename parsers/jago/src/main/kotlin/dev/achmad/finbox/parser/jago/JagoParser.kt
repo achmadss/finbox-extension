@@ -10,10 +10,7 @@ import dev.achmad.finbox.parser.TransactionMethod
 import dev.achmad.finbox.lib.Receipt
 
 /**
- * Parser for Bank Jago notifications.
- *
- * Jago writes a "Transaction Summary" with the label on its own line and the
- * value on the next:
+ * Jago puts the label on its own line with the value on the next:
  * ```
  * Transaction Summary
  * To
@@ -23,12 +20,6 @@ import dev.achmad.finbox.lib.Receipt
  * Transaction Date
  * 05 August 2026, 13:23 WIB
  * ```
- * A debit card purchase is the odd one out: no summary at all, just a sentence
- * stating the amount, and no date or merchant either.
- *
- * Investment Pocket mails are ignored — a stock buy or sale moves money between
- * the user's own pockets, not out of them — and nothing Jago sends carries a
- * reference number, so the app falls back to the thread for identity.
  */
 @Parser
 class JagoParser : EmailParser {
@@ -47,17 +38,13 @@ class JagoParser : EmailParser {
             ParsedTransaction(
                 amount = amount,
                 currency = "IDR",
-                // Only the summary states a time of its own; a debit card email
-                // has none, so the mail's own arrival has to stand in.
+                // Only the summary states its own time; a debit card email has
+                // none, so the mail's arrival stands in.
                 date = receipt.date(*DATE).takeIf { summarised } ?: email.date,
-                // The subject names it: "made a payment to", "made a transfer".
                 method = methodOf(email.subject),
                 merchant = receipt.field(*MERCHANT)?.takeIf { summarised },
-                // Jago's mail carries no note: a partner receipt states the
-                // partner, the amount and the date, and a debit card one states
-                // only an amount. The subject is boilerplate, and putting it
-                // here made a row with nothing in it look like a row with
-                // something in it.
+                // Jago's mail carries no note, and the subject is the same on
+                // every method, so description stays null.
                 description = null,
                 reference = null,
             ),
@@ -65,11 +52,9 @@ class JagoParser : EmailParser {
     }
 
     /**
-     * What was spent, or null when the email is not a transaction at all.
-     *
-     * The two shapes are kept apart on purpose: a promotion from the same
-     * address states amounts too ("Rp50.000 cashback"), so a bare currency
-     * figure is only trusted in the one sentence known to be a receipt.
+     * A promotion from the same address states amounts too, so a bare currency
+     * figure is only trusted in the two shapes known to be a receipt: the
+     * summary or the debit card sentence.
      */
     private fun Receipt.transactionAmount(): Long? = when {
         lines.any { INVESTMENT.containsMatchIn(it) } -> null
@@ -82,11 +67,9 @@ class JagoParser : EmailParser {
         lines.any { it.startsWith(SUMMARY, ignoreCase = true) }
 
     /**
-     * Which method a transaction used, from the subject — the body never names it.
-     *
-     * A partner transaction ("via GoPay") is checked before a payment: Jago
-     * words some of them as payments too, and the partner is the more specific
-     * fact.
+     * The body never names the method. Partner is tested before payment: Jago
+     * words some partner transactions as payments, and the partner is the more
+     * specific fact.
      */
     private fun methodOf(vararg text: String): TransactionMethod {
         val joined = text.joinToString(" ").lowercase()

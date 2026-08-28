@@ -10,10 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The fixtures are real Jago notifications, flattened by the app's html-to-text
- * (one line per table row) and with names and account numbers redacted.
- */
+/** Real Jago notifications, flattened and redacted. */
 class JagoParserTest {
 
     private val parser = JagoParser()
@@ -37,7 +34,6 @@ class JagoParserTest {
         body = body,
     )
 
-    /** A parser claims an email by returning something for it. */
     private fun claims(email: Email): Boolean =
         runBlocking { parser.parse(email) }.isNotEmpty()
 
