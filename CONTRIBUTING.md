@@ -20,6 +20,7 @@ plugins { id("finbox.plugins.extension") }
 
 finbox {
     name = "Bank Jago"
+    country = "ID"
     versionCode = 1
 }
 
@@ -32,6 +33,10 @@ Register it in `settings.gradle.kts`. The module directory name is the
 extension's short id: it names the APK, the package and the test resources, so
 pick it once and leave it alone. There is no `provider` field — the module name
 already said it.
+
+`country` is where the provider operates, ISO 3166-1 alpha-2. Nothing filters on
+it yet; it is declared now so that adding the key later would not mean rebuilding
+every published extension.
 
 **2. Implement `EmailSource`** in `dev.achmad.finbox.extension.<module>`,
 annotated with `@Source`, in a class named after the bank and nothing else:
@@ -80,9 +85,14 @@ The app shows it in the extension list, and `tools/update-repo.py` copies the
 notifies from, and never put dates in it — the app adds its own window. It only
 decides what gets *downloaded*: fetching one message costs twenty quota units
 against five for listing five hundred ids, so a whole mailbox is expensive.
-`EmailQuery.raw()` takes anything Gmail's search box accepts. `EmailQuery.EVERYTHING`
-exists but disables narrowing for every other installed extension too, so reach
-for it only if the bank really sends from unpredictable addresses.
+`EmailQuery.raw()` takes anything Gmail's search box accepts.
+
+**You must name senders.** There is no way to ask for everything, deliberately:
+every enabled extension's query is merged into one search per account, so a
+single extension opting out of narrowing spent every other extension's user
+their Gmail quota, and nobody could tell which extension did it. If a bank
+really does send from unpredictable addresses, name the ones you know and let
+`parse()` disown the rest — which is the real safety net, and always was.
 
 `parse()` reads the email, or returns an empty list. Empty is how you disown one,
 and it covers both cases the app cares about: mail from another bank, and this
@@ -96,6 +106,14 @@ extension, so a wrong guess costs nothing but a wasted call.
 any of them is not worth storing, so return nothing instead. The rest are
 optional because banks genuinely differ. When the receipt states no time of
 its own, pass `email.date`.
+
+**`amount` is in minor units** — cents, sen — always positive. **If you are
+writing an Indonesian extension, do nothing about this and do not divide by
+100.** ISO 4217 assigns the rupiah two minor digits for a sen that has not
+priced anything in decades, so finbox treats IDR as having none: Rp13.000 is
+`13000`, which is what `receipt.amount()` already returns. Minor units exist so
+that a currency with real cents can be represented at all — SGD 12.50 is `1250`
+and has no other honest form.
 
 `direction` is `INCOMING` or `OUTGOING`, and it is the only thing the app itself
 knows about how the money moved. Read it from the bank's own wording.
