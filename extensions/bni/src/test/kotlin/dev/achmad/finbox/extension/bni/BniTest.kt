@@ -1,6 +1,7 @@
 package dev.achmad.finbox.extension.bni
 
 import dev.achmad.finbox.extension.Email
+import dev.achmad.finbox.extension.TransactionDirection
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
@@ -11,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Real wondr by BNI notifications, flattened and redacted. */
-class BniExtensionTest {
+class BniTest {
 
     private val extension = Bni()
 
@@ -58,7 +59,7 @@ class BniExtensionTest {
         // Rp20.000.000 sent, Rp2.500 admin: the total is what left the account.
         assertEquals(20_002_500L, parsed.amount)
         assertEquals("IDR", parsed.currency)
-        assertEquals("TRANSFER", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("NAMA PENERIMA", parsed.merchant)
         assertEquals(wib(2026, 8, 3, 6, 23, 30), parsed.date)
         assertEquals("20260803062319859497", parsed.reference)
@@ -69,7 +70,7 @@ class BniExtensionTest {
         val parsed = runBlocking { extension.parse(email(fixture("qris"))) }.single()
 
         assertEquals(23_500L, parsed.amount)
-        assertEquals("QRIS", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("QRIS INDOMARET", parsed.merchant)
         // "Jenis transaksi" already names the method, so duplicating it as a
         // description adds nothing.
@@ -85,7 +86,7 @@ class BniExtensionTest {
         }.single()
 
         assertEquals(500_000L, parsed.amount)
-        assertEquals("TOP_UP", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         // The card being topped up is not a payee.
         assertNull(parsed.merchant)
         assertEquals(wib(2026, 8, 5, 10, 53, 18), parsed.date)
@@ -109,14 +110,16 @@ class BniExtensionTest {
     }
 
     @Test
-    fun `every method a receipt parses to is one this extension declares`() {
-        val declared = extension.methods().map { it.key }.toSet()
+    fun `every fixture parses, and every one states a direction`() {
         val parsed = runBlocking {
             FIXTURES.flatMap { extension.parse(email(fixture(it.first), subject = it.second)) }
         }
 
         assertEquals(FIXTURES.size, parsed.size)
-        parsed.forEach { assertTrue("undeclared method ${it.method?.key}", it.method?.key in declared) }
+        // There is no method to check against a declared list any more. What is
+        // left worth asserting is that a direction was decided at all, which the
+        // type already guarantees — so this is really the fixtures still parsing.
+        parsed.forEach { assertTrue("no direction", it.direction.name.isNotEmpty()) }
     }
 
     private companion object {

@@ -1,6 +1,7 @@
 package dev.achmad.finbox.extension.bri
 
 import dev.achmad.finbox.extension.Email
+import dev.achmad.finbox.extension.TransactionDirection
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
@@ -10,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Real BRImo receipts, flattened and redacted. */
-class BriExtensionTest {
+class BriTest {
 
     private val extension = Bri()
 
@@ -56,7 +57,7 @@ class BriExtensionTest {
 
         assertEquals(13_000L, parsed.amount)
         assertEquals("IDR", parsed.currency)
-        assertEquals("QRIS", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("Warkop Maharani", parsed.merchant)
         assertEquals("192779074268", parsed.reference)
         assertEquals(millis(2026, 8, 11, 10, 30, 27), parsed.date)
@@ -71,7 +72,7 @@ class BriExtensionTest {
         }.single()
 
         assertEquals(30_000L, parsed.amount)
-        assertEquals("TRANSFER", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("NAMA PENERIMA", parsed.merchant)
         assertEquals("193865864645", parsed.reference)
         assertEquals(millis(2026, 8, 13, 9, 16, 10), parsed.date)
@@ -87,7 +88,7 @@ class BriExtensionTest {
 
         // Nominal Rp1.000.000 plus Biaya Admin Rp2.500, which is the stated Total.
         assertEquals(1_002_500L, parsed.amount)
-        assertEquals("TRANSFER_BI_FAST", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("NAMA PENERIMA", parsed.merchant)
         assertEquals("180715421169", parsed.reference)
         assertEquals(millis(2026, 7, 21, 16, 40, 32), parsed.date)
@@ -100,7 +101,7 @@ class BriExtensionTest {
         }.single()
 
         assertEquals(50_000L, parsed.amount)
-        assertEquals("BRIZZI", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("192685482301", parsed.reference)
         // No seconds in the header, so the minute is as precise as it gets.
         assertEquals(millis(2026, 8, 11, 7, 16, 0), parsed.date)
@@ -156,14 +157,16 @@ class BriExtensionTest {
     }
 
     @Test
-    fun `every method a receipt parses to is one this extension declares`() {
-        val declared = extension.methods().map { it.key }.toSet()
+    fun `every fixture parses, and every one states a direction`() {
         val parsed = runBlocking {
             FIXTURES.flatMap { extension.parse(email(fixture(it.first), subject = it.second)) }
         }
 
         assertEquals(FIXTURES.size, parsed.size)
-        parsed.forEach { assertTrue("undeclared method ${it.method?.key}", it.method?.key in declared) }
+        // There is no method to check against a declared list any more. What is
+        // left worth asserting is that a direction was decided at all, which the
+        // type already guarantees — so this is really the fixtures still parsing.
+        parsed.forEach { assertTrue("no direction", it.direction.name.isNotEmpty()) }
     }
 
     private companion object {

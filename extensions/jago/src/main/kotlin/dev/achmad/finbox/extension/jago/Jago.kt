@@ -4,9 +4,8 @@ import dev.achmad.finbox.extension.Email
 import dev.achmad.finbox.extension.EmailSource
 import dev.achmad.finbox.extension.EmailQuery
 import dev.achmad.finbox.extension.ParsedTransaction
-import dev.achmad.finbox.extension.Extension
 import dev.achmad.finbox.extension.TransactionDirection
-import dev.achmad.finbox.extension.TransactionMethod
+import dev.achmad.finbox.extension.annotation.Source
 import dev.achmad.finbox.lib.Receipt
 
 /**
@@ -21,12 +20,10 @@ import dev.achmad.finbox.lib.Receipt
  * 05 August 2026, 13:23 WIB
  * ```
  */
-@Extension
+@Source
 class Jago : EmailSource {
 
-    override fun methods() = listOf(PAYMENT, TRANSFER, PARTNER, DEBIT_CARD, TRANSFER_IN, OTHER)
-
-    override fun emailQuery() = EmailQuery.from("noreply@jago.com")
+    override val query = EmailQuery.from("noreply@jago.com")
 
     override suspend fun parse(email: Email): List<ParsedTransaction> {
         if ("jago.com" !in email.from.lowercase()) return emptyList()
@@ -41,7 +38,7 @@ class Jago : EmailSource {
                 // Only the summary states its own time; a debit card email has
                 // none, so the mail's arrival stands in.
                 date = receipt.date(*DATE).takeIf { summarised } ?: email.date,
-                method = methodOf(email.subject),
+                direction = directionOf(email.subject),
                 merchant = receipt.field(*MERCHANT)?.takeIf { summarised },
                 // Jago's mail carries no note, and the subject is the same on
                 // every method, so description stays null.
@@ -67,29 +64,23 @@ class Jago : EmailSource {
         lines.any { it.startsWith(SUMMARY, ignoreCase = true) }
 
     /**
-     * The body never names the method. Partner is tested before payment: Jago
-     * words some partner transactions as payments, and the partner is the more
-     * specific fact.
+     * Which way the money went, from how Jago worded it.
+     *
+     * This used to sort the same text into 6 methods. Only the incoming test
+     * ever decided anything the app kept — the rest named a payment rail, which
+     * is not a fact about the money. Outgoing is the default because a receipt
+     * a bank sends without saying otherwise is a receipt for money spent.
      */
-    private fun methodOf(vararg text: String): TransactionMethod {
+    private fun directionOf(vararg text: String): TransactionDirection {
         val joined = text.joinToString(" ").lowercase()
-        return when {
-            INCOMING_WORDS.containsMatchIn(joined) -> TRANSFER_IN
-            DEBIT_CARD_LINE in joined -> DEBIT_CARD
-            " via " in joined || "partner" in joined -> PARTNER
-            "transfer" in joined -> TRANSFER
-            "payment" in joined || "paid" in joined -> PAYMENT
-            else -> OTHER
+        return if (INCOMING_WORDS.containsMatchIn(joined)) {
+            TransactionDirection.INCOMING
+        } else {
+            TransactionDirection.OUTGOING
         }
     }
 
     private companion object {
-        val PAYMENT = TransactionMethod("PAYMENT", "Payment", TransactionDirection.OUTGOING)
-        val TRANSFER = TransactionMethod("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
-        val PARTNER = TransactionMethod("PARTNER", "Partner Transaction", TransactionDirection.OUTGOING)
-        val DEBIT_CARD = TransactionMethod("DEBIT_CARD", "Debit Card Purchase", TransactionDirection.OUTGOING)
-        val TRANSFER_IN = TransactionMethod("TRANSFER_IN", "Incoming Transfer", TransactionDirection.INCOMING)
-        val OTHER = TransactionMethod("OTHER", "Other", TransactionDirection.OUTGOING)
 
         // Jago writes to its customers in English. Word start only, so a word
         // merely ending in one of these cannot flip the direction.

@@ -84,6 +84,7 @@ class FinboxExtensionPlugin : Plugin<Project> {
                 inputs.property("libVersion", libVersion)
                 val manifestFile = layout.buildDirectory.file("generated/manifest/AndroidManifest.xml")
                 inputs.property("name", providers.provider { finbox.name })
+                inputs.property("country", providers.provider { finbox.country })
                 outputs.file(manifestFile)
                 doLast {
                     val file = manifestFile.get().asFile
@@ -109,6 +110,7 @@ class FinboxExtensionPlugin : Plugin<Project> {
             }
             afterEvaluate {
                 if (finbox.name.isBlank()) throw GradleException("finbox { name } must be set")
+                if (finbox.country.isBlank()) throw GradleException("finbox { country } must be set")
                 if (finbox.versionCode < 1) throw GradleException("finbox { versionCode } must be >= 1")
                 tasks.named("assembleRelease").configure { finalizedBy(copyApk) }
             }
@@ -152,6 +154,9 @@ class FinboxExtensionPlugin : Plugin<Project> {
                 <meta-data
                     android:name="finbox.extension.name"
                     android:value="${finbox.name}" />
+                <meta-data
+                    android:name="finbox.extension.country"
+                    android:value="${finbox.country}" />
             </application>
         </manifest>
     """.trimIndent()

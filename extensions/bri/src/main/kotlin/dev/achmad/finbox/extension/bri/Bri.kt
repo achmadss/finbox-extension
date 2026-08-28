@@ -4,9 +4,8 @@ import dev.achmad.finbox.extension.Email
 import dev.achmad.finbox.extension.EmailSource
 import dev.achmad.finbox.extension.EmailQuery
 import dev.achmad.finbox.extension.ParsedTransaction
-import dev.achmad.finbox.extension.Extension
 import dev.achmad.finbox.extension.TransactionDirection
-import dev.achmad.finbox.extension.TransactionMethod
+import dev.achmad.finbox.extension.annotation.Source
 import dev.achmad.finbox.lib.Receipt
 
 /**
@@ -20,13 +19,11 @@ import dev.achmad.finbox.lib.Receipt
  * Biaya Admin Rp0
  * ```
  */
-@Extension
+@Source
 class Bri : EmailSource {
 
-    override fun methods() = listOf(QRIS, BIFAST, TRANSFER, BRIZZI, TRANSFER_IN, OTHER)
-
-    // One address for every notification; the method is in the subject and body.
-    override fun emailQuery() = EmailQuery.from("BankBRI@bri.co.id")
+    // One address for every notification.
+    override val query = EmailQuery.from("BankBRI@bri.co.id")
 
     override suspend fun parse(email: Email): List<ParsedTransaction> {
         if ("bri.co.id" !in email.from.lowercase()) return emptyList()
@@ -42,8 +39,6 @@ class Bri : EmailSource {
         val fee = receipt.amount(*FEE) ?: 0L
         val amount = nominal?.plus(fee) ?: receipt.amount(*TOTAL) ?: return emptyList()
 
-        val stated = receipt.field(*TYPE).orEmpty()
-
         return listOf(
             ParsedTransaction(
                 amount = amount,
@@ -51,7 +46,7 @@ class Bri : EmailSource {
                 // The receipt's timestamp is when BRI booked it; the mail's
                 // arrival is only a fallback.
                 date = receipt.date(*DATE) ?: email.date,
-                method = methodOf(stated, email.subject),
+                direction = directionOf(receipt.field(*TYPE).orEmpty(), email.subject),
                 merchant = receipt.field(*MERCHANT),
                 description = receipt.note(),
                 reference = reference,
@@ -60,19 +55,19 @@ class Bri : EmailSource {
     }
 
     /**
-     * Order matters: "Transfer BI-FAST" contains "transfer", and a top up is
-     * worded as a purchase, so the narrower wording is tested first. Anything
-     * unrecognised lands in [OTHER].
+     * Which way the money went, from how BRI worded it.
+     *
+     * This used to sort the same text into six methods. Only the incoming test
+     * ever decided anything the app kept — the rest named a payment rail, which
+     * is not a fact about the money. Outgoing is the default because a receipt
+     * BRI sends without saying otherwise is a receipt for money spent.
      */
-    private fun methodOf(vararg text: String): TransactionMethod {
+    private fun directionOf(vararg text: String): TransactionDirection {
         val joined = text.joinToString(" ").lowercase()
-        return when {
-            INCOMING_WORDS.containsMatchIn(joined) -> TRANSFER_IN
-            "brizzi" in joined -> BRIZZI
-            "qris" in joined -> QRIS
-            "bi-fast" in joined || "bifast" in joined -> BIFAST
-            "transfer" in joined || "pemindahan" in joined -> TRANSFER
-            else -> OTHER
+        return if (INCOMING_WORDS.containsMatchIn(joined)) {
+            TransactionDirection.INCOMING
+        } else {
+            TransactionDirection.OUTGOING
         }
     }
 
@@ -88,13 +83,6 @@ class Bri : EmailSource {
     }
 
     private companion object {
-        val QRIS = TransactionMethod("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
-        val BIFAST = TransactionMethod("TRANSFER_BI_FAST", "BI-Fast Transfer", TransactionDirection.OUTGOING)
-        val TRANSFER = TransactionMethod("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
-        val BRIZZI = TransactionMethod("BRIZZI", "BRIZZI Top Up", TransactionDirection.OUTGOING)
-        val TRANSFER_IN = TransactionMethod("TRANSFER_IN", "Incoming Transfer", TransactionDirection.INCOMING)
-        val OTHER = TransactionMethod("OTHER", "Other", TransactionDirection.OUTGOING)
-
         // Word start only, or "Biaya Termasuk PPN" reads as money arriving. No
         // trailing boundary, so "dikreditkan" still counts.
         val INCOMING_WORDS = Regex("\\b(masuk|diterima|kredit|refund)", RegexOption.IGNORE_CASE)

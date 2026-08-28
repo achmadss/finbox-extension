@@ -1,6 +1,7 @@
 package dev.achmad.finbox.extension.jago
 
 import dev.achmad.finbox.extension.Email
+import dev.achmad.finbox.extension.TransactionDirection
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
@@ -11,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Real Jago notifications, flattened and redacted. */
-class JagoExtensionTest {
+class JagoTest {
 
     private val extension = Jago()
 
@@ -54,7 +55,7 @@ class JagoExtensionTest {
 
         assertEquals(2_000L, parsed.amount)
         assertEquals("IDR", parsed.currency)
-        assertEquals("PAYMENT", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("BEl Shop", parsed.merchant)
         assertEquals(millis(2026, 8, 5, 13, 23), parsed.date)
         // Jago sends no reference number of any method.
@@ -70,7 +71,7 @@ class JagoExtensionTest {
         }.single()
 
         assertEquals(34_000L, parsed.amount)
-        assertEquals("TRANSFER", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("NAMA PENERIMA", parsed.merchant)
         assertEquals(millis(2026, 7, 22, 13, 53), parsed.date)
     }
@@ -84,7 +85,7 @@ class JagoExtensionTest {
         }.single()
 
         assertEquals(41_100L, parsed.amount)
-        assertEquals("PARTNER", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("GoPay", parsed.merchant)
         assertEquals(millis(2026, 8, 11, 19, 56), parsed.date)
     }
@@ -103,7 +104,7 @@ class JagoExtensionTest {
         }.single()
 
         assertEquals(33_189L, parsed.amount)
-        assertEquals("DEBIT_CARD", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals(arrived, parsed.date)
         // Nothing but an amount: no summary means no merchant to name.
         assertNull(parsed.merchant)
@@ -139,14 +140,16 @@ class JagoExtensionTest {
     }
 
     @Test
-    fun `every method a receipt parses to is one this extension declares`() {
-        val declared = extension.methods().map { it.key }.toSet()
+    fun `every fixture parses, and every one states a direction`() {
         val parsed = runBlocking {
             FIXTURES.flatMap { extension.parse(email(fixture(it.first), subject = it.second)) }
         }
 
         assertEquals(FIXTURES.size, parsed.size)
-        parsed.forEach { assertTrue("undeclared method ${it.method?.key}", it.method?.key in declared) }
+        // There is no method to check against a declared list any more. What is
+        // left worth asserting is that a direction was decided at all, which the
+        // type already guarantees — so this is really the fixtures still parsing.
+        parsed.forEach { assertTrue("no direction", it.direction.name.isNotEmpty()) }
     }
 
     private companion object {

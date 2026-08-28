@@ -4,6 +4,7 @@ plugins {
 
 finbox {
     name = "Bank BNI"
+    country = "ID"
     versionCode = 5
 }
 

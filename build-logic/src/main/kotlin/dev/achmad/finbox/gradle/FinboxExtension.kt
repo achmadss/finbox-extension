@@ -6,6 +6,7 @@ package dev.achmad.finbox.gradle
  * ```kotlin
  * finbox {
  *     name = "Bank BRI"
+ *     country = "ID"
  *     versionCode = 1
  * }
  * ```
@@ -16,6 +17,16 @@ package dev.achmad.finbox.gradle
 open class FinboxExtension {
     /** What the user reads, e.g. "Bank BRI". */
     var name: String = ""
+
+    /**
+     * Where this extension's provider operates, ISO 3166-1 alpha-2.
+     *
+     * Nothing reads it yet — the filter that will is a later stage. It is
+     * declared now because a metadata key added after extensions are published
+     * needs every one of them rebuilt to carry it, and this rebuild is
+     * happening anyway.
+     */
+    var country: String = ""
     var versionCode: Int = 1
 
     /**

@@ -4,6 +4,7 @@ plugins {
 
 finbox {
     name = "Bank Mandiri"
+    country = "ID"
     versionCode = 5
 }
 

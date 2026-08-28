@@ -4,9 +4,8 @@ import dev.achmad.finbox.extension.Email
 import dev.achmad.finbox.extension.EmailSource
 import dev.achmad.finbox.extension.EmailQuery
 import dev.achmad.finbox.extension.ParsedTransaction
-import dev.achmad.finbox.extension.Extension
 import dev.achmad.finbox.extension.TransactionDirection
-import dev.achmad.finbox.extension.TransactionMethod
+import dev.achmad.finbox.extension.annotation.Source
 import dev.achmad.finbox.lib.Receipt
 
 /**
@@ -21,12 +20,10 @@ import dev.achmad.finbox.lib.Receipt
  * No. Referensi 2607271121582462322
  * ```
  */
-@Extension
+@Source
 class Mandiri : EmailSource {
 
-    override fun methods() = listOf(PAYMENT, TOP_UP, SBN, TRANSFER, TRANSFER_IN, OTHER)
-
-    override fun emailQuery() = EmailQuery.from("noreply.livin@bankmandiri.co.id")
+    override val query = EmailQuery.from("noreply.livin@bankmandiri.co.id")
 
     override suspend fun parse(email: Email): List<ParsedTransaction> {
         if ("bankmandiri.co.id" !in email.from.lowercase()) return emptyList()
@@ -42,7 +39,7 @@ class Mandiri : EmailSource {
                 currency = "IDR",
                 // Stated as two rows, a day and a clock, hence splitDate.
                 date = receipt.splitDate() ?: email.date,
-                method = methodOf(email.subject),
+                direction = directionOf(email.subject),
                 merchant = receipt.field(*MERCHANT),
                 // The subject is the same on every receipt of a kind, and
                 // Mandiri's mail knows no note field, so description is null.
@@ -53,29 +50,23 @@ class Mandiri : EmailSource {
     }
 
     /**
-     * No QRIS method is declared: a QRIS payment arrives under the same
-     * "Pembayaran Berhasil!" as any other, and a switch that cannot be honoured
-     * is worse than no switch.
+     * Which way the money went, from how Livin worded it.
+     *
+     * This used to sort the same text into 6 methods. Only the incoming test
+     * ever decided anything the app kept — the rest named a payment rail, which
+     * is not a fact about the money. Outgoing is the default because a receipt
+     * a bank sends without saying otherwise is a receipt for money spent.
      */
-    private fun methodOf(vararg text: String): TransactionMethod {
+    private fun directionOf(vararg text: String): TransactionDirection {
         val joined = text.joinToString(" ").lowercase()
-        return when {
-            INCOMING_WORDS.containsMatchIn(joined) -> TRANSFER_IN
-            "sbn" in joined || "investasi" in joined -> SBN
-            "top-up" in joined || "top up" in joined -> TOP_UP
-            "transfer" in joined || "pemindahan" in joined -> TRANSFER
-            "pembayaran" in joined -> PAYMENT
-            else -> OTHER
+        return if (INCOMING_WORDS.containsMatchIn(joined)) {
+            TransactionDirection.INCOMING
+        } else {
+            TransactionDirection.OUTGOING
         }
     }
 
     private companion object {
-        val PAYMENT = TransactionMethod("PAYMENT", "Payment", TransactionDirection.OUTGOING)
-        val TOP_UP = TransactionMethod("TOP_UP", "E-Money Top Up", TransactionDirection.OUTGOING)
-        val SBN = TransactionMethod("SBN", "Government Bond Order", TransactionDirection.OUTGOING)
-        val TRANSFER = TransactionMethod("TRANSFER", "Transfer", TransactionDirection.OUTGOING)
-        val TRANSFER_IN = TransactionMethod("TRANSFER_IN", "Incoming Transfer", TransactionDirection.INCOMING)
-        val OTHER = TransactionMethod("OTHER", "Other", TransactionDirection.OUTGOING)
 
         // Word start only, or "Termasuk" reads as money arriving.
         val INCOMING_WORDS = Regex("\\b(masuk|diterima|kredit|refund)", RegexOption.IGNORE_CASE)

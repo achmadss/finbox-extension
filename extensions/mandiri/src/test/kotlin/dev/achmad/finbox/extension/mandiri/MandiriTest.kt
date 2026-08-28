@@ -1,6 +1,7 @@
 package dev.achmad.finbox.extension.mandiri
 
 import dev.achmad.finbox.extension.Email
+import dev.achmad.finbox.extension.TransactionDirection
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlinx.coroutines.runBlocking
@@ -11,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Real Livin' notifications, flattened and redacted. */
-class MandiriExtensionTest {
+class MandiriTest {
 
     private val extension = Mandiri()
 
@@ -56,7 +57,7 @@ class MandiriExtensionTest {
         // "Nominal Transaksi Rp 41.000,00" — a ledger in rupiah has no cents.
         assertEquals(41_000L, parsed.amount)
         assertEquals("IDR", parsed.currency)
-        assertEquals("PAYMENT", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("APOTEK KAWI JAYA BSD", parsed.merchant)
         assertEquals(wib(2026, 7, 27, 15, 22, 45), parsed.date)
         // The QRIS reference on the line below must not win.
@@ -70,7 +71,7 @@ class MandiriExtensionTest {
         }.single()
 
         assertEquals(200_000L, parsed.amount)
-        assertEquals("TOP_UP", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals("e-money", parsed.merchant)
         assertEquals(wib(2026, 7, 28, 7, 57, 27), parsed.date)
         assertEquals("702607280757221223", parsed.reference)
@@ -86,7 +87,7 @@ class MandiriExtensionTest {
         }.single()
 
         assertEquals(100_000_000L, parsed.amount)
-        assertEquals("SBN", parsed.method?.key)
+        assertEquals(TransactionDirection.OUTGOING, parsed.direction)
         assertEquals(arrived, parsed.date)
         assertNull(parsed.merchant)
         assertNull(parsed.reference)
@@ -109,14 +110,16 @@ class MandiriExtensionTest {
     }
 
     @Test
-    fun `every method a receipt parses to is one this extension declares`() {
-        val declared = extension.methods().map { it.key }.toSet()
+    fun `every fixture parses, and every one states a direction`() {
         val parsed = runBlocking {
             FIXTURES.flatMap { extension.parse(email(fixture(it.first), subject = it.second)) }
         }
 
         assertEquals(FIXTURES.size, parsed.size)
-        parsed.forEach { assertTrue("undeclared method ${it.method?.key}", it.method?.key in declared) }
+        // There is no method to check against a declared list any more. What is
+        // left worth asserting is that a direction was decided at all, which the
+        // type already guarantees — so this is really the fixtures still parsing.
+        parsed.forEach { assertTrue("no direction", it.direction.name.isNotEmpty()) }
     }
 
     private companion object {

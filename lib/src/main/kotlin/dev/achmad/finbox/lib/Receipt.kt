@@ -26,6 +26,7 @@ class Receipt(val lines: List<String>) {
         return null
     }
 
+    /** The labelled amount, in minor units of the receipt's currency. */
     fun amount(vararg labels: String): Long? = field(*labels)?.let(::parseAmount)
 
     /**
@@ -50,7 +51,10 @@ class Receipt(val lines: List<String>) {
         return parseTimestamp("${lines[day]} $clock")
     }
 
-    /** The first `Rp …` anywhere, for receipts that state the amount in prose. */
+    /**
+     * The first `Rp …` anywhere, in minor units, for receipts that state the
+     * amount in prose.
+     */
     fun statedAmount(): Long? = lines.firstNotNullOfOrNull(::findAmount)
 
     companion object {
@@ -88,8 +92,14 @@ class Receipt(val lines: List<String>) {
 }
 
 /**
- * Dots group, a comma is cents; cents are dropped because a ledger in rupiah
- * has none worth keeping.
+ * "Rp13.000", "Rp 2.000", "Rp1.000.000,00" as minor units — dots group, a comma
+ * separates the sen.
+ *
+ * The sen are dropped, which for rupiah is both correct and free: ISO 4217
+ * assigns IDR two minor digits but nothing has been priced in sen for decades,
+ * so the app treats rupiah as having none and this returns the same number
+ * either way. A currency that really does have cents needs the fraction kept,
+ * and this function is where that starts.
  *
  * Indonesian grouping only.
  *
