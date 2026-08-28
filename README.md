@@ -1,4 +1,4 @@
-# finbox-parser
+# finbox-extension
 
 Parsers for [finbox](https://github.com/achmadss/finbox-android), the app that
 turns the receipts your bank emails you into a spending ledger.

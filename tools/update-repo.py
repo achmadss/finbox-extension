@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 APK_DIR = ROOT / "repo" / "apk"
 ICON_DIR = ROOT / "repo" / "icon"
 INDEX = ROOT / "repo" / "index.json"
-BASE_URL = "https://raw.githubusercontent.com/achmadss/finbox-parser/main/repo"
+BASE_URL = "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo"
 
 def sha256(path: pathlib.Path) -> str:
     h = hashlib.sha256()

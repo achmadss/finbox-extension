@@ -24,7 +24,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "finbox-parser"
+rootProject.name = "finbox-extension"
 
 includeBuild("build-logic")
 
