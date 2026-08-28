@@ -28,7 +28,11 @@ kotlin {
     }
 }
 
-val apiRef = providers.gradleProperty("finbox.apiRef").get()
+// :lib is compiled into every extension whatever API that extension targets, so
+// it builds against the newest and must not use anything added since the oldest
+// still supported. One artifact, one version — the extensions are where a
+// version is chosen.
+val apiRef = providers.gradleProperty("finbox.apiRef.2.0").get()
 
 dependencies {
     // Same deal as an extension module: the app provides these at runtime.

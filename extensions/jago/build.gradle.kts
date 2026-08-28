@@ -5,6 +5,7 @@ plugins {
 finbox {
     name = "Bank Jago"
     country = "ID"
+    libVersion = "2.0"
     versionCode = 10
 }
 

@@ -193,6 +193,25 @@ carry and none of them can correct.
 Note `testDebugUnitTest`, not `test` — in an Android module `test` runs nothing
 and still reports success.
 
+## Put it on a device
+
+An extension is an ordinary app, so this is the whole loop:
+
+```bash
+./gradlew :extensions:<module>:assembleRelease
+adb install -r extensions/<module>/build/outputs/apk/release/<module>-release.apk
+```
+
+The app notices as soon as the package lands. No repo, no index, no publish.
+
+**The first time, it will not run.** An extension is handed your email, so
+finbox only loads one whose signing certificate you have allowed. A locally
+built extension is signed with your own debug key, which nobody has seen before,
+so it appears under **Not trusted** in the extension list with its signature
+shown. Allow it once and every later build from the same machine loads without
+asking — a rebuild keeps the same key. If it goes back to untrusted, something
+signed it differently, which is worth knowing about.
+
 Test against real emails. Save one as `src/test/resources/<module>/<case>.txt`,
 flattened the way the app hands it over — one line per table row — with names
 and account numbers redacted, and assert the parsed amount, date, direction and
@@ -223,8 +242,9 @@ follows from the two things that name it:
 - **Bump `versionCode`** in `finbox {}` and that extension alone is rebuilt. Do
   it for every published change, including one that only touches `lib/`, since
   that is compiled into your APK.
-- **Bump `finbox.libVersion`** and every extension is rebuilt, which is what an
-  API change means — they are all compiled against it.
+- **Bump `libVersion`** in `finbox {}` and that extension is rebuilt against the
+  newer API. Only the ones you bump: an extension still on an older supported
+  version keeps its published APK.
 - **Change neither** and nothing is built. That is the point: an untouched
   version keeps the sha256 the app already knows.
 
@@ -243,29 +263,35 @@ every published extension uninstallable over the old one.
 
 ## Versions
 
-`gradle.properties` holds two properties, and the split matters:
+**`libVersion` in your `finbox {}` block** is the extension API you build
+against. It becomes the APK's `finbox.extension.lib` metadata and the leading
+part of its `versionName` (`2.0.7` = API 2.0, versionCode 7).
 
-- **`finbox.apiRef`** is the finbox-android git ref the API is compiled
-  against. A release tag or a commit hash; JitPack resolves both and builds
-  that revision the first time anyone asks for it.
-- **`finbox.libVersion`** is the API version your extension declares. It
-  becomes the APK's `finbox.extension.lib` metadata and the leading part of its
-  `versionName` (`1.0.7` = API 1.0, versionCode 7).
+Each version pins a finbox-android commit in `gradle.properties`:
 
-They were one property until a branch needed them apart. The app reads the
-metadata back as a float and range-checks it, so that value can never be a
-commit hash — and a moving API can never be a tag. Set `apiRef` to a commit
-while the API is still moving; tag it once it settles, and raise `libVersion`
-only when the API version it declares actually changes.
+```properties
+finbox.apiRef.2.0=cf0f30cd72
+```
 
-The app loads anything from its `MIN_LIB_VERSION` up to the version it ships.
-Additions to the API raise only the ceiling, so published extensions keep
-working; a change that breaks them raises the floor and every APK below it must
-be rebuilt. If your extension stops loading after an app update, that is what
-happened — rebuild against the new `finbox.libVersion` and republish.
+JitPack resolves a commit on demand, so a version is a pin rather than a
+release and nothing is published twice. The point of pinning per version rather
+than sharing one is that an extension built for an older API is not forced to
+be rebuilt every time the API grows — yours declares what it needs, and only
+that commit is resolved for it.
 
-Changing the API itself lives in finbox-android. Push it there, then move
-`finbox.apiRef` to the ref you pushed.
+The app accepts a **list** of exact versions, not a range. A range promises
+something about versions nobody checked; the list says which ones were actually
+kept working. If your extension stops loading after an app update, its version
+left that list, and the fix is to raise `libVersion`, rebuild and republish.
+
+**The API only ever grows.** There is one set of classes at runtime — the app's
+— and your `compileOnly` references resolve against them, so an older extension
+keeps working exactly as long as nothing it used was removed or changed shape.
+That is a discipline, not a guarantee the compiler makes.
+
+Changing the API itself lives in finbox-android. Push it there, then add a pin
+for the new version; never move an existing pin, or published extensions
+silently rebuild against a different API.
 
 JitPack is the only source: no `mavenLocal()`, on purpose. A jar published on
 one machine would build there and nowhere else, and the first person to notice

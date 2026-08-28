@@ -43,24 +43,19 @@ def publish_icon(module: str) -> str | None:
     return f"{BASE_URL}/icon/{module}.png"
 
 
-def declared() -> dict[str, tuple[str, str, int]]:
-    """module -> (name, versionName, versionCode), read from the build files.
+def declared() -> dict[str, tuple[str, str, str, int]]:
+    """module -> (name, country, versionName, versionCode), read from the build files.
 
-    gradle.properties and the `finbox {}` blocks between them name the APK every
-    extension should have in repo/apk, since the gradle plugin builds it as
-    `finbox-<module>-<libVersion>.<versionCode>.apk`. That name is the whole
-    of the up-to-date check: raising a versionCode makes one file missing, and
-    raising finbox.libVersion makes all of them missing at once, which is what
-    an API bump should mean — every extension is compiled against it.
+    The `finbox {}` block names the APK every extension should have in repo/apk,
+    since the gradle plugin builds it as
+    `finbox-<module>-<libVersion>.<versionCode>.apk`. That name is the whole of
+    the up-to-date check: raising either makes that one file missing, which is
+    what a rebuild means.
 
-    finbox.apiRef is deliberately not read here: it moves whenever the API is
-    rebuilt from a new commit, which is not on its own a reason to republish.
+    libVersion is read per extension, not from gradle.properties: an extension
+    that still works against an older API is not rebuilt just because a newer
+    one exists, which is the entire point of pinning a version to a commit.
     """
-    properties = (ROOT / "gradle.properties").read_text()
-    lib_version = re.search(r"^finbox\.libVersion=(.+)$", properties, re.M)
-    if not lib_version:
-        sys.exit("finbox.libVersion is not set in gradle.properties")
-
     modules = {}
     for module in sorted((ROOT / "extensions").iterdir()):
         build_file = module / "build.gradle.kts"
@@ -71,12 +66,22 @@ def declared() -> dict[str, tuple[str, str, int]]:
         # The display name comes from the same block the APK is named after, so
         # a new extension is listed correctly without being registered here too.
         name = re.search(r'^\s*name\s*=\s*"([^"]+)"', build, re.M)
+        # The app filters the browse list on this, and an entry without one is a
+        # bug here rather than an old file to tolerate: the index is regenerated
+        # on every publish, so there are no old entries.
+        country = re.search(r'^\s*country\s*=\s*"([^"]+)"', build, re.M)
+        lib_version = re.search(r'^\s*libVersion\s*=\s*"([^"]+)"', build, re.M)
         if not version_code:
             print(f"warning: {module.name} declares no versionCode", file=sys.stderr)
             continue
-        version_name = f"{lib_version[1].strip()}.{version_code[1]}"
+        if not country:
+            sys.exit(f"{module.name} declares no country in its finbox {{}} block")
+        if not lib_version:
+            sys.exit(f"{module.name} declares no libVersion in its finbox {{}} block")
+        version_name = f"{lib_version[1]}.{version_code[1]}"
         modules[module.name] = (
             name[1] if name else module.name.title(),
+            country[1],
             version_name,
             int(version_code[1]),
         )
@@ -94,7 +99,7 @@ def targets() -> int:
     of the same extension are not byte-identical, so rebuilding one already in
     repo/apk would hand the app a new hash for a version it has.
     """
-    for module, (_, version_name, _) in sorted(declared().items()):
+    for module, (_, _, version_name, _) in sorted(declared().items()):
         if not apk_of(module, version_name).exists():
             print(f":extensions:{module}:assembleRelease")
     return 0
@@ -106,7 +111,7 @@ def main() -> int:
         print("No extensions found in extensions/.", file=sys.stderr)
         return 1
 
-    current = {apk_of(module, version) for module, (_, version, _) in modules.items()}
+    current = {apk_of(module, version) for module, (_, _, version, _) in modules.items()}
     missing = sorted(apk.name for apk in current if not apk.exists())
     if missing:
         print(f"No APK for {', '.join(missing)}. Build first: ./tools/publish.sh", file=sys.stderr)
@@ -121,7 +126,7 @@ def main() -> int:
             apk.unlink()
 
     entries = []
-    for module, (name, version_name, version_code) in sorted(modules.items()):
+    for module, (name, country, version_name, version_code) in sorted(modules.items()):
         apk = apk_of(module, version_name)
         entry = {
             "name": name,
@@ -129,6 +134,7 @@ def main() -> int:
             "version_code": version_code,
             "version_name": version_name,
             "lib_version": version_name.rsplit(".", 1)[0],
+            "country": country,
             "apk": f"{BASE_URL}/apk/{apk.name}",
             "sha256": sha256(apk),
         }

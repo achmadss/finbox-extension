@@ -22,7 +22,7 @@ private const val GENERATED_CLASS = "dev.achmad.finbox.extension.generated.Gener
  * - Icon comes from the module's own `src/main/res/mipmap-<density>`; the app
  *   reads it straight out of the APK
  * - `compileOnly` against the published extension API, which the app provides at
- *   runtime (see the `finbox.apiRef` gradle property)
+ *   runtime (pinned per API version by finbox.apiRef.<version> in gradle.properties)
  * - Copies the release APK to `repo/apk/finbox-<module>-<version>.apk`
  */
 class FinboxExtensionPlugin : Plugin<Project> {
@@ -33,12 +33,15 @@ class FinboxExtensionPlugin : Plugin<Project> {
             pluginManager.apply("com.google.devtools.ksp")
 
             val finbox = extensions.create<FinboxExtension>("finbox")
-            // Two properties, not one: the ref JitPack builds the API from can be a
-            // commit hash, and the version the app reads back has to parse as a float.
-            val apiRef = providers.gradleProperty("finbox.apiRef").orNull
-                ?: throw GradleException("finbox.apiRef must be set in gradle.properties")
-            val libVersion = providers.gradleProperty("finbox.libVersion").orNull
-                ?: throw GradleException("finbox.libVersion must be set in gradle.properties")
+            // Read lazily: finbox { } has not been evaluated when the plugin
+            // applies, so the extension's own libVersion is not known yet.
+            val libVersionOf = { finbox.libVersion }
+            val apiRefOf = { version: String ->
+                providers.gradleProperty("finbox.apiRef.$version").orNull
+                    ?: throw GradleException(
+                        "No pin for extension API $version. Add finbox.apiRef.$version to gradle.properties.",
+                    )
+            }
 
             configure<ApplicationExtension> {
                 namespace = "dev.achmad.finbox.extension"
@@ -71,7 +74,7 @@ class FinboxExtensionPlugin : Plugin<Project> {
                 onVariants { variant ->
                     variant.outputs.forEach { output ->
                         output.versionCode.set(providers.provider { finbox.versionCode })
-                        output.versionName.set(providers.provider { finbox.versionName(libVersion) })
+                        output.versionName.set(providers.provider { finbox.versionName(finbox.libVersion) })
                     }
                 }
             }
@@ -81,7 +84,7 @@ class FinboxExtensionPlugin : Plugin<Project> {
             }
 
             val generateManifest = tasks.register("generateFinboxManifest") {
-                inputs.property("libVersion", libVersion)
+                inputs.property("libVersion", providers.provider { finbox.libVersion })
                 val manifestFile = layout.buildDirectory.file("generated/manifest/AndroidManifest.xml")
                 inputs.property("name", providers.provider { finbox.name })
                 inputs.property("country", providers.provider { finbox.country })
@@ -89,7 +92,7 @@ class FinboxExtensionPlugin : Plugin<Project> {
                 doLast {
                     val file = manifestFile.get().asFile
                     file.parentFile.mkdirs()
-                    file.writeText(manifest(finbox, libVersion))
+                    file.writeText(manifest(finbox, finbox.libVersion))
                 }
             }
             tasks.named("preBuild").configure { dependsOn(generateManifest) }
@@ -100,7 +103,7 @@ class FinboxExtensionPlugin : Plugin<Project> {
                     .dir("repo/apk")
                     // The module directory names the APK. It was `provider`, a
                     // third identifier that only ever repeated this string.
-                    .file(providers.provider { "finbox-${project.name}-${finbox.versionName(libVersion)}.apk" })
+                    .file(providers.provider { "finbox-${project.name}-${finbox.versionName(finbox.libVersion)}.apk" })
                 inputs.file(apkFile)
                 outputs.file(outFile)
                 doLast {
@@ -111,12 +114,25 @@ class FinboxExtensionPlugin : Plugin<Project> {
             afterEvaluate {
                 if (finbox.name.isBlank()) throw GradleException("finbox { name } must be set")
                 if (finbox.country.isBlank()) throw GradleException("finbox { country } must be set")
+                if (finbox.libVersion !in FinboxExtension.VALID_LIB_VERSIONS) {
+                    throw GradleException(
+                        "finbox { libVersion } is '${finbox.libVersion}'; valid: " +
+                            FinboxExtension.VALID_LIB_VERSIONS.joinToString(),
+                    )
+                }
                 if (finbox.versionCode < 1) throw GradleException("finbox { versionCode } must be >= 1")
                 tasks.named("assembleRelease").configure { finalizedBy(copyApk) }
             }
 
             val deps = dependencies
-            deps.add("compileOnly", "com.github.achmadss:finbox-android:$apiRef")
+            // afterEvaluate, because which API this resolves against is the
+            // extension's own libVersion and finbox { } has not run yet.
+            afterEvaluate {
+                val api = "com.github.achmadss:finbox-android:${apiRefOf(libVersionOf())}"
+                deps.add("compileOnly", api)
+                // Tests run on the JVM with no app, so compileOnly won't do here.
+                deps.add("testImplementation", api)
+            }
             // Everything here is compileOnly: the app ships these at runtime. The
             // stdlib is explicit because a published AAR brings none along.
             deps.add("compileOnly", "org.jetbrains.kotlin:kotlin-stdlib:2.4.10")
@@ -129,8 +145,6 @@ class FinboxExtensionPlugin : Plugin<Project> {
             deps.add("compileOnly", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
             deps.add("compileOnly", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 
-            // Tests run on the JVM with no app, so compileOnly won't do here.
-            deps.add("testImplementation", "com.github.achmadss:finbox-android:$apiRef")
             deps.add("testImplementation", "org.jetbrains.kotlin:kotlin-stdlib:2.4.10")
             deps.add("testImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             deps.add("testImplementation", "org.jsoup:jsoup:1.18.3")
