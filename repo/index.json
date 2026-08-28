@@ -1,47 +1,43 @@
 {
-  "parsers": [
+  "extensions": [
     {
       "name": "Bank BNI",
-      "provider": "bni",
-      "pkg": "dev.achmad.finbox.parser.bni",
-      "version_code": 5,
-      "version_name": "1.0.5",
+      "pkg": "dev.achmad.finbox.extension.bni",
+      "version_code": 6,
+      "version_name": "1.0.6",
       "lib_version": "1.0",
-      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-bni-1.0.5.apk",
-      "sha256": "cfc574f713cf9d2a4a432f218fda082cfa1dea767f99a35365607e687156e1aa",
+      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-bni-1.0.6.apk",
+      "sha256": "de94d092a15870301bd76a6cf8078841c325d0d6c6b3791cad1e9c80d6927b98",
       "icon": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/icon/bni.png"
     },
     {
       "name": "Bank BRI",
-      "provider": "bri",
-      "pkg": "dev.achmad.finbox.parser.bri",
-      "version_code": 11,
-      "version_name": "1.0.11",
+      "pkg": "dev.achmad.finbox.extension.bri",
+      "version_code": 12,
+      "version_name": "1.0.12",
       "lib_version": "1.0",
-      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-bri-1.0.11.apk",
-      "sha256": "467105e499527189c9cf270f301f347bcccae5821e8125742425ef2ed5263d25",
+      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-bri-1.0.12.apk",
+      "sha256": "864bf587e6a8d11fd8284dc1de510d724b2169ea5b9a2cead58c9f1016744b93",
       "icon": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/icon/bri.png"
     },
     {
       "name": "Bank Jago",
-      "provider": "jago",
-      "pkg": "dev.achmad.finbox.parser.jago",
-      "version_code": 9,
-      "version_name": "1.0.9",
+      "pkg": "dev.achmad.finbox.extension.jago",
+      "version_code": 10,
+      "version_name": "1.0.10",
       "lib_version": "1.0",
-      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-jago-1.0.9.apk",
-      "sha256": "11f656048ed34ca2a0ad5fd493c8bb6f7b24a3a92d39ca0272b30955760a7714",
+      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-jago-1.0.10.apk",
+      "sha256": "218bfb3bd8605f837745da6dad2fc054d269d0e4560d34eba397b93a6195fcd6",
       "icon": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/icon/jago.png"
     },
     {
       "name": "Bank Mandiri",
-      "provider": "mandiri",
-      "pkg": "dev.achmad.finbox.parser.mandiri",
-      "version_code": 5,
-      "version_name": "1.0.5",
+      "pkg": "dev.achmad.finbox.extension.mandiri",
+      "version_code": 6,
+      "version_name": "1.0.6",
       "lib_version": "1.0",
-      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-mandiri-1.0.5.apk",
-      "sha256": "3f51fdd72b76ebf1cead6d6cf6cc2fd1e73a870454037baf6e870033998e222e",
+      "apk": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/apk/finbox-mandiri-1.0.6.apk",
+      "sha256": "51fff5dd4014712a239752b230e81638bf94fc4d24f6bdc7e36954c052feca5b",
       "icon": "https://raw.githubusercontent.com/achmadss/finbox-extension/main/repo/icon/mandiri.png"
     }
   ]
