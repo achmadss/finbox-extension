@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // The parser API from finbox-android, built on demand by JitPack — no
+        // The extension API from finbox-android, built on demand by JitPack — no
         // account, no token, so this repo can be cloned and built by anyone.
         // Deliberately the only source: no mavenLocal, so what builds here is
         // what a contributor gets, never a jar that exists on one machine.
@@ -30,7 +30,7 @@ includeBuild("build-logic")
 
 include(":compiler")
 include(":lib")
-include(":parsers:bni")
-include(":parsers:bri")
-include(":parsers:jago")
-include(":parsers:mandiri")
+include(":extensions:bni")
+include(":extensions:bri")
+include(":extensions:jago")
+include(":extensions:mandiri")

@@ -3,15 +3,15 @@
 Adding a bank means writing one class and publishing one APK. The app needs no
 change and no release, and this repo is all you need checked out.
 
-Everything here is called an **extension**. It used to be called a parser, and
+Everything here is called an **extension**. It used to be called an extension, and
 some names in the app still are — that rename is in progress.
 
 Clone it and build — there is nothing to set up, no account and no token. The
-parser API comes from JitPack, which builds it from finbox-android on demand.
+extension API comes from JitPack, which builds it from finbox-android on demand.
 The first build of a version JitPack has not seen takes a minute or two while
 it does that.
 
-## Add a parser
+## Add an extension
 
 **1. Create the module.** `extensions/<module>/build.gradle.kts`:
 
@@ -53,8 +53,8 @@ annotation, two of them, an abstract class, constructor arguments — fails the
 build rather than the phone.
 
 The class carries no name, version or id. `:compiler` generates a delegate
-called `GeneratedParser` that the manifest points at, and the app takes the
-identity from the manifest instead. A parser's id is derived from its name and
+called `GeneratedExtension` that the manifest points at, and the app takes the
+identity from the manifest instead. An extension's id is derived from its name and
 `versionCode`, so both are part of your published contract. That is why the
 class name is free to be just `Jago`.
 
@@ -65,7 +65,7 @@ import the annotation and reach the interface through `EmailSource`, so the two
 never both need naming in one file.
 
 **What you implement is what you declare.** `EmailSource` is one of a set of
-interfaces the app recognises, and it works out what your parser can read by
+interfaces the app recognises, and it works out what your extension can read by
 asking the class, not by reading a list you wrote. Email is the only one so far.
 When a bank publishes receipts some other way, that will be another interface to
 implement, and implementing it will be the whole of declaring it.
@@ -81,7 +81,7 @@ notifies from, and never put dates in it — the app adds its own window. It onl
 decides what gets *downloaded*: fetching one message costs twenty quota units
 against five for listing five hundred ids, so a whole mailbox is expensive.
 `EmailQuery.raw()` takes anything Gmail's search box accepts. `EmailQuery.EVERYTHING`
-exists but disables narrowing for every other installed parser too, so reach
+exists but disables narrowing for every other installed extension too, so reach
 for it only if the bank really sends from unpredictable addresses.
 
 `parse()` reads the email, or returns an empty list. Empty is how you disown one,
@@ -90,7 +90,7 @@ bank's own statements, OTPs and promotions — a bank sends those from
 the same address as its receipts. Guard on something a receipt always has and
 an advert never does — a reference number, a summary table — and return empty
 again if the amount cannot be read. The app then offers the email to the next
-parser, so a wrong guess costs nothing but a wasted call.
+extension, so a wrong guess costs nothing but a wasted call.
 
 `amount`, `currency`, `date` and `direction` are required: a transaction missing
 any of them is not worth storing, so return nothing instead. The rest are
@@ -152,7 +152,7 @@ receipt.statedAmount()                        // the first "Rp …" in prose
 ```
 
 Classifying is not in there, deliberately. Which way the money went comes from
-the bank's own wording, so it belongs in your parser as a `when` over that
+the bank's own wording, so it belongs in your extension as a `when` over that
 wording. A shared lookup table would have to know every bank's phrasing, and
 would quietly mis-file the first one it didn't.
 
@@ -160,9 +160,9 @@ Two layouts are already handled: label and value on one line (BRI, BNI,
 Mandiri) and on two, with or without a colon (Jago). If a new bank breaks something here, fix it
 here — that is why it is a library and not copied into each extension.
 
-Anything genuinely shared belongs in `lib/`, never in `parser-api`. The API
-is provided by the app, so moving it orphans published parsers; a library
-ships inside your APK and costs a release of that parser alone. And "shared"
+Anything genuinely shared belongs in `lib/`, never in `extension-api`. The API
+is provided by the app, so moving it orphans published extensions; a library
+ships inside your APK and costs a release of that extension alone. And "shared"
 means shared: one bank's vocabulary in there is one every other extension has to
 carry and none of them can correct.
 
@@ -179,7 +179,7 @@ Test against real emails. Save one as `src/test/resources/<module>/<case>.txt`,
 flattened the way the app hands it over — one line per table row — with names
 and account numbers redacted, and assert the parsed amount, date, direction and
 merchant. The fixtures are examples of real layouts, not a list of what the
-parser supports. `BriTest` and `JagoTest` are worth copying. Cover each distinct layout the bank
+extension supports. `BriTest` and `JagoTest` are worth copying. Cover each distinct layout the bank
 sends, and one email that must *not* be claimed.
 
 Plain JUnit on the JVM, no Android. Everything the plugin declares `compileOnly`
@@ -190,7 +190,7 @@ supply it.
 
 ```bash
 ./tools/publish.sh
-git add repo && git commit -m "Publish parsers" && git push
+git add repo && git commit -m "Publish extensions" && git push
 ```
 
 That runs the tests, builds the release APKs that are missing, and regenerates

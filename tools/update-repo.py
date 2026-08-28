@@ -4,12 +4,12 @@
 Each APK is named finbox-<provider>-v<version>.apk (written by the
 gradle plugin's copyReleaseApk task).
 
-Icons are published alongside: the app reads an installed parser's icon out
+Icons are published alongside: the app reads an installed extension's icon out
 of its APK, but the "available" list has no APK yet, so the largest mipmap of
 each module is copied to repo/icon/<provider>.png and linked from the index.
 
 `--targets` prints the assembleRelease tasks worth running, which is how
-publish.sh avoids rebuilding a parser that was not changed.
+publish.sh avoids rebuilding an extension that was not changed.
 """
 import hashlib
 import json
@@ -33,8 +33,8 @@ def sha256(path: pathlib.Path) -> str:
 
 
 def publish_icon(provider: str) -> str | None:
-    """Copy parsers/<provider>'s launcher icon into repo/icon/, return its URL."""
-    src = ROOT / "parsers" / provider / "src" / "main" / "res" / "mipmap-xxxhdpi" / "ic_launcher.png"
+    """Copy extensions/<provider>'s launcher icon into repo/icon/, return its URL."""
+    src = ROOT / "extensions" / provider / "src" / "main" / "res" / "mipmap-xxxhdpi" / "ic_launcher.png"
     if not src.exists():
         print(f"warning: {provider} has no {src.relative_to(ROOT)}", file=sys.stderr)
         return None
@@ -47,11 +47,11 @@ def declared() -> dict[str, tuple[str, str, str, int]]:
     """provider -> (module, name, versionName, versionCode), read from the build files.
 
     gradle.properties and the `finbox {}` blocks between them name the APK every
-    parser should have in repo/apk, since the gradle plugin builds it as
+    extension should have in repo/apk, since the gradle plugin builds it as
     `finbox-<provider>-<libVersion>.<versionCode>.apk`. That name is the whole
     of the up-to-date check: raising a versionCode makes one file missing, and
     raising finbox.libVersion makes all of them missing at once, which is what
-    an API bump should mean — every parser is compiled against it.
+    an API bump should mean — every extension is compiled against it.
 
     finbox.apiRef is deliberately not read here: it moves whenever the API is
     rebuilt from a new commit, which is not on its own a reason to republish.
@@ -62,7 +62,7 @@ def declared() -> dict[str, tuple[str, str, str, int]]:
         sys.exit("finbox.libVersion is not set in gradle.properties")
 
     modules = {}
-    for module in sorted((ROOT / "parsers").iterdir()):
+    for module in sorted((ROOT / "extensions").iterdir()):
         build_file = module / "build.gradle.kts"
         if not build_file.exists():
             continue
@@ -70,7 +70,7 @@ def declared() -> dict[str, tuple[str, str, str, int]]:
         provider = re.search(r'provider\s*=\s*"([^"]+)"', build)
         version_code = re.search(r"versionCode\s*=\s*(\d+)", build)
         # The display name comes from the same block the APK is named after, so
-        # a new parser is listed correctly without being registered here too.
+        # a new extension is listed correctly without being registered here too.
         name = re.search(r'^\s*name\s*=\s*"([^"]+)"', build, re.M)
         if not provider or not version_code:
             print(f"warning: {module.name} declares no provider/versionCode", file=sys.stderr)
@@ -90,22 +90,22 @@ def apk_of(provider: str, version_name: str) -> pathlib.Path:
 
 
 def targets() -> int:
-    """Print the assembleRelease task of every parser whose APK is missing.
+    """Print the assembleRelease task of every extension whose APK is missing.
 
     A published version is final: the index carries its sha256, and two builds
-    of the same parser are not byte-identical, so rebuilding one already in
+    of the same extension are not byte-identical, so rebuilding one already in
     repo/apk would hand the app a new hash for a version it has.
     """
     for provider, (module, _, version_name, _) in sorted(declared().items()):
         if not apk_of(provider, version_name).exists():
-            print(f":parsers:{module}:assembleRelease")
+            print(f":extensions:{module}:assembleRelease")
     return 0
 
 
 def main() -> int:
     modules = declared()
     if not modules:
-        print("No parsers found in parsers/.", file=sys.stderr)
+        print("No extensions found in extensions/.", file=sys.stderr)
         return 1
 
     current = {apk_of(provider, version) for provider, (_, _, version, _) in modules.items()}
@@ -116,7 +116,7 @@ def main() -> int:
 
     # The modules say what is current, so anything else in repo/apk is a version
     # that has been superseded. Leaving one behind would publish the same
-    # parser twice, and the app keys its lists by pkg.
+    # extension twice, and the app keys its lists by pkg.
     for apk in sorted(APK_DIR.glob("*.apk")):
         if apk not in current:
             print(f"Dropping superseded {apk.name}")
@@ -128,7 +128,7 @@ def main() -> int:
         entry = {
             "name": name,
             "provider": provider,
-            "pkg": f"dev.achmad.finbox.parser.{provider}",
+            "pkg": f"dev.achmad.finbox.extension.{provider}",
             "version_code": version_code,
             "version_name": version_name,
             "lib_version": version_name.rsplit(".", 1)[0],
@@ -141,7 +141,7 @@ def main() -> int:
         entries.append(entry)
 
     INDEX.parent.mkdir(parents=True, exist_ok=True)
-    INDEX.write_text(json.dumps({"parsers": entries}, indent=2) + "\n")
+    INDEX.write_text(json.dumps({"extensions": entries}, indent=2) + "\n")
     print(f"Wrote {len(entries)} entries to {INDEX}")
     return 0
 

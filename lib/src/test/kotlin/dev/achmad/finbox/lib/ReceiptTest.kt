@@ -1,6 +1,6 @@
 package dev.achmad.finbox.lib
 
-import dev.achmad.finbox.parser.Email
+import dev.achmad.finbox.extension.Email
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
