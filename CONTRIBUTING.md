@@ -3,6 +3,9 @@
 Adding a bank means writing one class and publishing one APK. The app needs no
 change and no release, and this repo is all you need checked out.
 
+Everything here is called an **extension**. It used to be called a parser, and
+some names in the app still are — that rename is in progress.
+
 Clone it and build — there is nothing to set up, no account and no token. The
 parser API comes from JitPack, which builds it from finbox-android on demand.
 The first build of a version JitPack has not seen takes a minute or two while
@@ -10,14 +13,13 @@ it does that.
 
 ## Add a parser
 
-**1. Create the module.** `parsers/<provider>/build.gradle.kts`:
+**1. Create the module.** `extensions/<module>/build.gradle.kts`:
 
 ```kotlin
-plugins { id("finbox.plugins.parser") }
+plugins { id("finbox.plugins.extension") }
 
 finbox {
     name = "Bank Jago"
-    provider = "jago"
     versionCode = 1
 }
 
@@ -26,55 +28,55 @@ dependencies {
 }
 ```
 
-Register it in `settings.gradle.kts`.
+Register it in `settings.gradle.kts`. The module directory name is the
+extension's short id: it names the APK, the package and the test resources, so
+pick it once and leave it alone. There is no `provider` field — the module name
+already said it.
 
-**2. Implement `EmailParser`** in `dev.achmad.finbox.parser.<provider>`,
-annotated with `@Parser`:
+**2. Implement `EmailSource`** in `dev.achmad.finbox.extension.<module>`,
+annotated with `@Source`, in a class named after the bank and nothing else:
 
 ```kotlin
-@Parser
-class JagoParser : EmailParser {
+import dev.achmad.finbox.extension.annotation.Source
 
-    override fun methods() = listOf(PAYMENT, TRANSFER, OTHER)
+@Source
+class Jago : EmailSource {
 
-    override fun emailQuery() = EmailQuery.from("noreply@jago.com")
+    override val query = EmailQuery.from("noreply@jago.com")
 
     override suspend fun parse(email: Email): List<ParsedTransaction> { /* ... */ }
 }
 ```
 
-Exactly one `@Parser` class per module. Getting that wrong — missing
+Exactly one `@Source` class per module. Getting that wrong — missing
 annotation, two of them, an abstract class, constructor arguments — fails the
 build rather than the phone.
 
 The class carries no name, version or id. `:compiler` generates a delegate
 called `GeneratedParser` that the manifest points at, and the app takes the
 identity from the manifest instead. A parser's id is derived from its name and
-`versionCode`, so both are part of your published contract.
+`versionCode`, so both are part of your published contract. That is why the
+class name is free to be just `Jago`.
+
+The import matters: the annotation is `dev.achmad.finbox.extension.annotation.Source`
+and the interface everything derives from is `dev.achmad.finbox.extension.Source`.
+Same name, different packages, the same split Tachiyomi extensions use. You
+import the annotation and reach the interface through `EmailSource`, so the two
+never both need naming in one file.
+
+**What you implement is what you declare.** `EmailSource` is one of a set of
+interfaces the app recognises, and it works out what your parser can read by
+asking the class, not by reading a list you wrote. Email is the only one so far.
+When a bank publishes receipts some other way, that will be another interface to
+implement, and implementing it will be the whole of declaring it.
 
 **3. Add a launcher icon** at `src/main/res/mipmap-<density>/ic_launcher.png`.
-The app shows it in the parser list, and `tools/update-repo.py` copies the
+The app shows it in the extension list, and `tools/update-repo.py` copies the
 192px one into `repo/icon/`.
 
-### The three members
+### The two members
 
-`methods()` is every way money moves that this parser can read, in your own
-vocabulary — `QRIS`, `TOP_UP`, `TRANSFER_BI_FAST`. The app knows only which way
-the money went, so each method says that; the app lists them on the parser's page
-with a switch each, and skips a transaction whose method the user switched off.
-
-```kotlin
-val QRIS = TransactionMethod("QRIS", "QRIS Payment", TransactionDirection.OUTGOING)
-```
-
-The `key` is stored with every transaction parsed under it and with the user's
-switch, so renaming one loses both — rename the display name instead. Always
-declare a catch-all (`OTHER`): banks add transaction methods without warning, and
-a receipt you cannot classify should land somewhere visible rather than be
-guessed at. A method you return but never declared is a switch the user can never
-reach, so test for that — every parser test here does.
-
-`emailQuery()` is what the app asks Gmail for. Narrow it to the sender the bank
+`query` is what the app asks Gmail for. Narrow it to the sender the bank
 notifies from, and never put dates in it — the app adds its own window. It only
 decides what gets *downloaded*: fetching one message costs twenty quota units
 against five for listing five hundred ids, so a whole mailbox is expensive.
@@ -83,32 +85,36 @@ exists but disables narrowing for every other installed parser too, so reach
 for it only if the bank really sends from unpredictable addresses.
 
 `parse()` reads the email, or returns an empty list. Empty is how you disown one,
-and it covers both cases the app cares about: mail from another provider, and
-this provider's own statements, OTPs and promotions — a bank sends those from
+and it covers both cases the app cares about: mail from another bank, and this
+bank's own statements, OTPs and promotions — a bank sends those from
 the same address as its receipts. Guard on something a receipt always has and
 an advert never does — a reference number, a summary table — and return empty
 again if the amount cannot be read. The app then offers the email to the next
 parser, so a wrong guess costs nothing but a wasted call.
 
-`amount`, `currency`, `date` and `method` are required: a transaction missing any
-of them is not worth storing, so return nothing instead. The rest are optional
-because providers genuinely differ. When the receipt states no time of its own,
-pass `email.date`.
+`amount`, `currency`, `date` and `direction` are required: a transaction missing
+any of them is not worth storing, so return nothing instead. The rest are
+optional because banks genuinely differ. When the receipt states no time of
+its own, pass `email.date`.
 
-#### Three slots, three different jobs
+`direction` is `INCOMING` or `OUTGOING`, and it is the only thing the app itself
+knows about how the money moved. Read it from the bank's own wording.
 
-Most receipts state the same three things, and each has exactly one home:
+#### Two slots, two different jobs
+
+Beyond the amount and the direction, most receipts state two things, and each
+has exactly one home:
 
 | The receipt says | Goes in | For example |
 |---|---|---|
-| what kind of movement this was | `method` | "Jenis Transaksi: QRIS Bayar" |
 | who the other side was | `merchant` | "Nama Merchant", "Penerima", a partner |
 | what was typed about *this* one | `description` | "Catatan: kopi" |
 
 `description` is the one that goes wrong. The test is whether two transactions
 of the same kind could carry different text there. **Never put the email subject
-in it, and never the provider's word for the kind — that is `method`, and saying
-it twice adds nothing.**
+in it, and never the bank's word for the kind of movement — "QRIS Bayar"
+describes the template, not this transaction, and a phrase repeated on every
+receipt tells the app nothing.**
 
 That is not a tidiness rule. The app reads `merchant` and `description` as its
 evidence that a transaction's purpose is knowable at all, and it deliberately
@@ -122,7 +128,7 @@ receipt and the app handles it; something invented to fill the gap is not.
 
 ### What belongs here, and what doesn't
 
-A parser holds the knowledge of one bank's emails. It never fetches, never
+An extension holds the knowledge of one bank's emails. It never fetches, never
 schedules, never touches a token or an HTTP client — the app owns all of that,
 and hands over an `Email`.
 
@@ -132,7 +138,7 @@ it arrived, html included; turning markup into readable lines is your call, and
 
 ## Use the receipt library
 
-`lib/` is shared by every parser and compiled into each APK. It covers what
+`lib/` is shared by every extension and compiled into each APK. It covers what
 banks have in common, and nothing that belongs to one of them:
 
 ```kotlin
@@ -145,36 +151,35 @@ receipt.splitDate()                           // a day and a clock on two rows (
 receipt.statedAmount()                        // the first "Rp …" in prose
 ```
 
-Classifying is not in there, deliberately. Which *method* a receipt describes, and which
-way the money went, both come from the bank's own wording, so both belong in
-your parser as a `when` over that wording. A shared lookup table would have to
-know every bank's phrasing, and would quietly mis-file the first one it didn't.
+Classifying is not in there, deliberately. Which way the money went comes from
+the bank's own wording, so it belongs in your parser as a `when` over that
+wording. A shared lookup table would have to know every bank's phrasing, and
+would quietly mis-file the first one it didn't.
 
 Two layouts are already handled: label and value on one line (BRI, BNI,
 Mandiri) and on two, with or without a colon (Jago). If a new bank breaks something here, fix it
-here — that is why it is a library and not copied into each parser.
+here — that is why it is a library and not copied into each extension.
 
 Anything genuinely shared belongs in `lib/`, never in `parser-api`. The API
 is provided by the app, so moving it orphans published parsers; a library
 ships inside your APK and costs a release of that parser alone. And "shared"
-means shared: one bank's vocabulary in there is one every other parser has to
+means shared: one bank's vocabulary in there is one every other extension has to
 carry and none of them can correct.
 
 ## Test
 
 ```bash
-./gradlew :parsers:<provider>:testDebugUnitTest
+./gradlew :extensions:<module>:testDebugUnitTest
 ```
 
 Note `testDebugUnitTest`, not `test` — in an Android module `test` runs nothing
 and still reports success.
 
-Test against real emails. Save one as `src/test/resources/<provider>/<case>.txt`,
+Test against real emails. Save one as `src/test/resources/<module>/<case>.txt`,
 flattened the way the app hands it over — one line per table row — with names
-and account numbers redacted, and assert the parsed amount, date, method and
+and account numbers redacted, and assert the parsed amount, date, direction and
 merchant. The fixtures are examples of real layouts, not a list of what the
-parser supports: what it supports is whatever `methods()` declares. `BriParserTest`
-and `JagoParserTest` are worth copying. Cover each distinct layout the bank
+parser supports. `BriTest` and `JagoTest` are worth copying. Cover each distinct layout the bank
 sends, and one email that must *not* be claimed.
 
 Plain JUnit on the JVM, no Android. Everything the plugin declares `compileOnly`
@@ -194,19 +199,19 @@ script: a rebuilt APK is not byte-identical, so a hand-edited index publishes a
 hash the app will reject on install.
 
 Missing is decided by name. The plugin writes
-`repo/apk/finbox-<provider>-<apiVersion>.<versionCode>.apk`, so what gets built
+`repo/apk/finbox-<module>-<libVersion>.<versionCode>.apk`, so what gets built
 follows from the two things that name it:
 
-- **Bump `versionCode`** in `finbox {}` and that parser alone is rebuilt. Do
+- **Bump `versionCode`** in `finbox {}` and that extension alone is rebuilt. Do
   it for every published change, including one that only touches `lib/`, since
   that is compiled into your APK.
-- **Bump `finbox.apiVersion`** and every parser is rebuilt, which is what an
+- **Bump `finbox.libVersion`** and every extension is rebuilt, which is what an
   API change means — they are all compiled against it.
 - **Change neither** and nothing is built. That is the point: an untouched
   version keeps the sha256 the app already knows.
 
 Anything left in `repo/apk/` that no module currently declares is deleted, so a
-superseded APK cannot publish the same parser twice.
+superseded APK cannot publish the same extension twice.
 
 Or let CI do it — Actions → **Publish** → Run workflow, or `gh workflow run
 publish.yml`. It runs the same script and commits `repo/`. Deliberately manual:
@@ -216,24 +221,33 @@ The workflow restores the debug keystore from the `DEBUG_KEYSTORE` secret
 (`base64 -i ~/.android/debug.keystore | gh secret set DEBUG_KEYSTORE`). Release
 APKs are signed with the debug config, and Android refuses an update signed by a
 different key than the installed APK, so a runner's own generated key would make
-every published parser uninstallable over the old one.
+every published extension uninstallable over the old one.
 
 ## Versions
 
-`finbox.apiVersion` in `gradle.properties` is the parser API to build against.
-It becomes the APK's `finbox.parser.lib` metadata and the leading part of
-its `versionName` (`1.0.7` = API 1.0, versionCode 7).
+`gradle.properties` holds two properties, and the split matters:
+
+- **`finbox.apiRef`** is the finbox-android git ref the API is compiled
+  against. A release tag or a commit hash; JitPack resolves both and builds
+  that revision the first time anyone asks for it.
+- **`finbox.libVersion`** is the API version your extension declares. It
+  becomes the APK's `finbox.extension.lib` metadata and the leading part of its
+  `versionName` (`1.0.7` = API 1.0, versionCode 7).
+
+They were one property until a branch needed them apart. The app reads the
+metadata back as a float and range-checks it, so that value can never be a
+commit hash — and a moving API can never be a tag. Set `apiRef` to a commit
+while the API is still moving; tag it once it settles, and raise `libVersion`
+only when the API version it declares actually changes.
 
 The app loads anything from its `MIN_LIB_VERSION` up to the version it ships.
-Additions to the API raise only the ceiling, so published parsers keep
+Additions to the API raise only the ceiling, so published extensions keep
 working; a change that breaks them raises the floor and every APK below it must
-be rebuilt. If your parser stops loading after an app update, that is what
-happened — rebuild against the new `finbox.apiVersion` and republish.
+be rebuilt. If your extension stops loading after an app update, that is what
+happened — rebuild against the new `finbox.libVersion` and republish.
 
-Changing the API itself lives in finbox-android. Push it there, then set
-`finbox.apiVersion` here to a tag or a commit hash — JitPack resolves both and
-builds that revision the first time anyone asks for it. A commit hash is the
-honest choice while an API is still moving; tag it once it settles.
+Changing the API itself lives in finbox-android. Push it there, then move
+`finbox.apiRef` to the ref you pushed.
 
 JitPack is the only source: no `mavenLocal()`, on purpose. A jar published on
 one machine would build there and nowhere else, and the first person to notice

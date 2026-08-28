@@ -22,7 +22,7 @@ private const val GENERATED_CLASS = "dev.achmad.finbox.parser.generated.Generate
  * - Icon comes from the module's own `src/main/res/mipmap-<density>`; the app
  *   reads it straight out of the APK
  * - `compileOnly` against the published parser API, which the app provides at
- *   runtime (see the `finbox.apiVersion` gradle property)
+ *   runtime (see the `finbox.apiRef` gradle property)
  * - Copies the release APK to `repo/apk/finbox-<provider>-<version>.apk`
  */
 class FinboxParserPlugin : Plugin<Project> {
@@ -33,8 +33,12 @@ class FinboxParserPlugin : Plugin<Project> {
             pluginManager.apply("com.google.devtools.ksp")
 
             val finbox = extensions.create<FinboxParser>("finbox")
-            val apiVersion = providers.gradleProperty("finbox.apiVersion").orNull
-                ?: throw GradleException("finbox.apiVersion must be set in gradle.properties")
+            // Two properties, not one: the ref JitPack builds the API from can be a
+            // commit hash, and the version the app reads back has to parse as a float.
+            val apiRef = providers.gradleProperty("finbox.apiRef").orNull
+                ?: throw GradleException("finbox.apiRef must be set in gradle.properties")
+            val libVersion = providers.gradleProperty("finbox.libVersion").orNull
+                ?: throw GradleException("finbox.libVersion must be set in gradle.properties")
 
             configure<ApplicationExtension> {
                 namespace = "dev.achmad.finbox.parser"
@@ -67,7 +71,7 @@ class FinboxParserPlugin : Plugin<Project> {
                 onVariants { variant ->
                     variant.outputs.forEach { output ->
                         output.versionCode.set(providers.provider { finbox.versionCode })
-                        output.versionName.set(providers.provider { finbox.versionName(apiVersion) })
+                        output.versionName.set(providers.provider { finbox.versionName(libVersion) })
                     }
                 }
             }
@@ -77,7 +81,7 @@ class FinboxParserPlugin : Plugin<Project> {
             }
 
             val generateManifest = tasks.register("generateFinboxManifest") {
-                inputs.property("apiVersion", apiVersion)
+                inputs.property("libVersion", libVersion)
                 val manifestFile = layout.buildDirectory.file("generated/manifest/AndroidManifest.xml")
                 inputs.property("provider", providers.provider { finbox.provider })
                 inputs.property("name", providers.provider { finbox.name })
@@ -85,7 +89,7 @@ class FinboxParserPlugin : Plugin<Project> {
                 doLast {
                     val file = manifestFile.get().asFile
                     file.parentFile.mkdirs()
-                    file.writeText(manifest(finbox, apiVersion))
+                    file.writeText(manifest(finbox, libVersion))
                 }
             }
             tasks.named("preBuild").configure { dependsOn(generateManifest) }
@@ -94,7 +98,7 @@ class FinboxParserPlugin : Plugin<Project> {
                 val apkFile = layout.buildDirectory.file("outputs/apk/release/${project.name}-release.apk")
                 val outFile = rootProject.layout.projectDirectory
                     .dir("repo/apk")
-                    .file(providers.provider { "finbox-${finbox.provider}-${finbox.versionName(apiVersion)}.apk" })
+                    .file(providers.provider { "finbox-${finbox.provider}-${finbox.versionName(libVersion)}.apk" })
                 inputs.file(apkFile)
                 outputs.file(outFile)
                 doLast {
@@ -110,7 +114,7 @@ class FinboxParserPlugin : Plugin<Project> {
             }
 
             val deps = dependencies
-            deps.add("compileOnly", "com.github.achmadss:finbox-android:$apiVersion")
+            deps.add("compileOnly", "com.github.achmadss:finbox-android:$apiRef")
             // Everything here is compileOnly: the app ships these at runtime. The
             // stdlib is explicit because a published AAR brings none along.
             deps.add("compileOnly", "org.jetbrains.kotlin:kotlin-stdlib:2.4.10")
@@ -124,7 +128,7 @@ class FinboxParserPlugin : Plugin<Project> {
             deps.add("compileOnly", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 
             // Tests run on the JVM with no app, so compileOnly won't do here.
-            deps.add("testImplementation", "com.github.achmadss:finbox-android:$apiVersion")
+            deps.add("testImplementation", "com.github.achmadss:finbox-android:$apiRef")
             deps.add("testImplementation", "org.jetbrains.kotlin:kotlin-stdlib:2.4.10")
             deps.add("testImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             deps.add("testImplementation", "org.jsoup:jsoup:1.18.3")
@@ -132,7 +136,7 @@ class FinboxParserPlugin : Plugin<Project> {
         }
     }
 
-    private fun manifest(finbox: FinboxParser, apiVersion: String): String = """
+    private fun manifest(finbox: FinboxParser, libVersion: String): String = """
         <?xml version="1.0" encoding="utf-8"?>
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-feature
@@ -141,7 +145,7 @@ class FinboxParserPlugin : Plugin<Project> {
             <application android:icon="@mipmap/ic_launcher">
                 <meta-data
                     android:name="finbox.parser.lib"
-                    android:value="$apiVersion" />
+                    android:value="$libVersion" />
                 <meta-data
                     android:name="finbox.parser.class"
                     android:value="$GENERATED_CLASS" />

@@ -48,15 +48,18 @@ def declared() -> dict[str, tuple[str, str, str, int]]:
 
     gradle.properties and the `finbox {}` blocks between them name the APK every
     parser should have in repo/apk, since the gradle plugin builds it as
-    `finbox-<provider>-<apiVersion>.<versionCode>.apk`. That name is the whole
+    `finbox-<provider>-<libVersion>.<versionCode>.apk`. That name is the whole
     of the up-to-date check: raising a versionCode makes one file missing, and
-    raising finbox.apiVersion makes all of them missing at once, which is what
+    raising finbox.libVersion makes all of them missing at once, which is what
     an API bump should mean — every parser is compiled against it.
+
+    finbox.apiRef is deliberately not read here: it moves whenever the API is
+    rebuilt from a new commit, which is not on its own a reason to republish.
     """
     properties = (ROOT / "gradle.properties").read_text()
-    api_version = re.search(r"^finbox\.apiVersion=(.+)$", properties, re.M)
-    if not api_version:
-        sys.exit("finbox.apiVersion is not set in gradle.properties")
+    lib_version = re.search(r"^finbox\.libVersion=(.+)$", properties, re.M)
+    if not lib_version:
+        sys.exit("finbox.libVersion is not set in gradle.properties")
 
     modules = {}
     for module in sorted((ROOT / "parsers").iterdir()):
@@ -72,7 +75,7 @@ def declared() -> dict[str, tuple[str, str, str, int]]:
         if not provider or not version_code:
             print(f"warning: {module.name} declares no provider/versionCode", file=sys.stderr)
             continue
-        version_name = f"{api_version[1].strip()}.{version_code[1]}"
+        version_name = f"{lib_version[1].strip()}.{version_code[1]}"
         modules[provider[1]] = (
             module.name,
             name[1] if name else provider[1].title(),
