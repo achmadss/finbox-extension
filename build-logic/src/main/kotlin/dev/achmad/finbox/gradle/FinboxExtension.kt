@@ -6,7 +6,6 @@ package dev.achmad.finbox.gradle
  * ```kotlin
  * finbox {
  *     name = "Bank BRI"
- *     provider = "bri"
  *     versionCode = 1
  * }
  * ```
@@ -15,8 +14,8 @@ package dev.achmad.finbox.gradle
  * `:compiler` KSP processor generates the entry point the manifest points at.
  */
 open class FinboxExtension {
+    /** What the user reads, e.g. "Bank BRI". */
     var name: String = ""
-    var provider: String = ""
     var versionCode: Int = 1
 
     /**

@@ -23,7 +23,7 @@ private const val GENERATED_CLASS = "dev.achmad.finbox.extension.generated.Gener
  *   reads it straight out of the APK
  * - `compileOnly` against the published extension API, which the app provides at
  *   runtime (see the `finbox.apiRef` gradle property)
- * - Copies the release APK to `repo/apk/finbox-<provider>-<version>.apk`
+ * - Copies the release APK to `repo/apk/finbox-<module>-<version>.apk`
  */
 class FinboxExtensionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -83,7 +83,6 @@ class FinboxExtensionPlugin : Plugin<Project> {
             val generateManifest = tasks.register("generateFinboxManifest") {
                 inputs.property("libVersion", libVersion)
                 val manifestFile = layout.buildDirectory.file("generated/manifest/AndroidManifest.xml")
-                inputs.property("provider", providers.provider { finbox.provider })
                 inputs.property("name", providers.provider { finbox.name })
                 outputs.file(manifestFile)
                 doLast {
@@ -98,7 +97,9 @@ class FinboxExtensionPlugin : Plugin<Project> {
                 val apkFile = layout.buildDirectory.file("outputs/apk/release/${project.name}-release.apk")
                 val outFile = rootProject.layout.projectDirectory
                     .dir("repo/apk")
-                    .file(providers.provider { "finbox-${finbox.provider}-${finbox.versionName(libVersion)}.apk" })
+                    // The module directory names the APK. It was `provider`, a
+                    // third identifier that only ever repeated this string.
+                    .file(providers.provider { "finbox-${project.name}-${finbox.versionName(libVersion)}.apk" })
                 inputs.file(apkFile)
                 outputs.file(outFile)
                 doLast {
@@ -108,7 +109,6 @@ class FinboxExtensionPlugin : Plugin<Project> {
             }
             afterEvaluate {
                 if (finbox.name.isBlank()) throw GradleException("finbox { name } must be set")
-                if (finbox.provider.isBlank()) throw GradleException("finbox { provider } must be set")
                 if (finbox.versionCode < 1) throw GradleException("finbox { versionCode } must be >= 1")
                 tasks.named("assembleRelease").configure { finalizedBy(copyApk) }
             }
@@ -149,9 +149,6 @@ class FinboxExtensionPlugin : Plugin<Project> {
                 <meta-data
                     android:name="finbox.extension.class"
                     android:value="$GENERATED_CLASS" />
-                <meta-data
-                    android:name="finbox.extension.provider"
-                    android:value="${finbox.provider}" />
                 <meta-data
                     android:name="finbox.extension.name"
                     android:value="${finbox.name}" />

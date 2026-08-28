@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Regenerate repo/index.json from the APKs in repo/apk/.
 
-Each APK is named finbox-<provider>-v<version>.apk (written by the
+Each APK is named finbox-<module>-v<version>.apk (written by the
 gradle plugin's copyReleaseApk task).
 
 Icons are published alongside: the app reads an installed extension's icon out
 of its APK, but the "available" list has no APK yet, so the largest mipmap of
-each module is copied to repo/icon/<provider>.png and linked from the index.
+each module is copied to repo/icon/<module>.png and linked from the index.
 
 `--targets` prints the assembleRelease tasks worth running, which is how
 publish.sh avoids rebuilding an extension that was not changed.
@@ -32,23 +32,23 @@ def sha256(path: pathlib.Path) -> str:
     return h.hexdigest()
 
 
-def publish_icon(provider: str) -> str | None:
-    """Copy extensions/<provider>'s launcher icon into repo/icon/, return its URL."""
-    src = ROOT / "extensions" / provider / "src" / "main" / "res" / "mipmap-xxxhdpi" / "ic_launcher.png"
+def publish_icon(module: str) -> str | None:
+    """Copy extensions/<module>'s launcher icon into repo/icon/, return its URL."""
+    src = ROOT / "extensions" / module / "src" / "main" / "res" / "mipmap-xxxhdpi" / "ic_launcher.png"
     if not src.exists():
-        print(f"warning: {provider} has no {src.relative_to(ROOT)}", file=sys.stderr)
+        print(f"warning: {module} has no {src.relative_to(ROOT)}", file=sys.stderr)
         return None
     ICON_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(src, ICON_DIR / f"{provider}.png")
-    return f"{BASE_URL}/icon/{provider}.png"
+    shutil.copyfile(src, ICON_DIR / f"{module}.png")
+    return f"{BASE_URL}/icon/{module}.png"
 
 
-def declared() -> dict[str, tuple[str, str, str, int]]:
-    """provider -> (module, name, versionName, versionCode), read from the build files.
+def declared() -> dict[str, tuple[str, str, int]]:
+    """module -> (name, versionName, versionCode), read from the build files.
 
     gradle.properties and the `finbox {}` blocks between them name the APK every
     extension should have in repo/apk, since the gradle plugin builds it as
-    `finbox-<provider>-<libVersion>.<versionCode>.apk`. That name is the whole
+    `finbox-<module>-<libVersion>.<versionCode>.apk`. That name is the whole
     of the up-to-date check: raising a versionCode makes one file missing, and
     raising finbox.libVersion makes all of them missing at once, which is what
     an API bump should mean — every extension is compiled against it.
@@ -67,26 +67,24 @@ def declared() -> dict[str, tuple[str, str, str, int]]:
         if not build_file.exists():
             continue
         build = build_file.read_text()
-        provider = re.search(r'provider\s*=\s*"([^"]+)"', build)
         version_code = re.search(r"versionCode\s*=\s*(\d+)", build)
         # The display name comes from the same block the APK is named after, so
         # a new extension is listed correctly without being registered here too.
         name = re.search(r'^\s*name\s*=\s*"([^"]+)"', build, re.M)
-        if not provider or not version_code:
-            print(f"warning: {module.name} declares no provider/versionCode", file=sys.stderr)
+        if not version_code:
+            print(f"warning: {module.name} declares no versionCode", file=sys.stderr)
             continue
         version_name = f"{lib_version[1].strip()}.{version_code[1]}"
-        modules[provider[1]] = (
-            module.name,
-            name[1] if name else provider[1].title(),
+        modules[module.name] = (
+            name[1] if name else module.name.title(),
             version_name,
             int(version_code[1]),
         )
     return modules
 
 
-def apk_of(provider: str, version_name: str) -> pathlib.Path:
-    return APK_DIR / f"finbox-{provider}-{version_name}.apk"
+def apk_of(module: str, version_name: str) -> pathlib.Path:
+    return APK_DIR / f"finbox-{module}-{version_name}.apk"
 
 
 def targets() -> int:
@@ -96,8 +94,8 @@ def targets() -> int:
     of the same extension are not byte-identical, so rebuilding one already in
     repo/apk would hand the app a new hash for a version it has.
     """
-    for provider, (module, _, version_name, _) in sorted(declared().items()):
-        if not apk_of(provider, version_name).exists():
+    for module, (_, version_name, _) in sorted(declared().items()):
+        if not apk_of(module, version_name).exists():
             print(f":extensions:{module}:assembleRelease")
     return 0
 
@@ -108,7 +106,7 @@ def main() -> int:
         print("No extensions found in extensions/.", file=sys.stderr)
         return 1
 
-    current = {apk_of(provider, version) for provider, (_, _, version, _) in modules.items()}
+    current = {apk_of(module, version) for module, (_, version, _) in modules.items()}
     missing = sorted(apk.name for apk in current if not apk.exists())
     if missing:
         print(f"No APK for {', '.join(missing)}. Build first: ./tools/publish.sh", file=sys.stderr)
@@ -123,19 +121,18 @@ def main() -> int:
             apk.unlink()
 
     entries = []
-    for provider, (_, name, version_name, version_code) in sorted(modules.items()):
-        apk = apk_of(provider, version_name)
+    for module, (name, version_name, version_code) in sorted(modules.items()):
+        apk = apk_of(module, version_name)
         entry = {
             "name": name,
-            "provider": provider,
-            "pkg": f"dev.achmad.finbox.extension.{provider}",
+            "pkg": f"dev.achmad.finbox.extension.{module}",
             "version_code": version_code,
             "version_name": version_name,
             "lib_version": version_name.rsplit(".", 1)[0],
             "apk": f"{BASE_URL}/apk/{apk.name}",
             "sha256": sha256(apk),
         }
-        icon = publish_icon(provider)
+        icon = publish_icon(module)
         if icon:
             entry["icon"] = icon
         entries.append(entry)

@@ -4,7 +4,6 @@ plugins {
 
 finbox {
     name = "Bank Mandiri"
-    provider = "mandiri"
     versionCode = 5
 }
 

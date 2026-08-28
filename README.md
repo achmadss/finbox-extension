@@ -26,7 +26,7 @@ app release.
 
 | Path | Purpose |
 |---|---|
-| `extensions/<provider>/` | One module per provider |
+| `extensions/<module>/` | One module per provider |
 | `lib/receipt/` | Shared receipt reading — labels, money, dates — compiled into each APK |
 | `build-logic/` | The Gradle plugin every extension applies |
 | `compiler/` | KSP processor that generates each APK's entry point |

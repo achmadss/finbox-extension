@@ -4,7 +4,6 @@ plugins {
 
 finbox {
     name = "Bank Jago"
-    provider = "jago"
     versionCode = 9
 }
 
